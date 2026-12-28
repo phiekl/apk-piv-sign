@@ -189,22 +189,18 @@ func parseAndVerifySigner(signer *buf.Reader, idx int) (*SignerResult, error) {
 		return sr, errors.New("no certificates")
 	}
 
-	// Public key in signatures record must match certificate's public key.
-	mainCertSPKI, err := x509.MarshalPKIXPublicKey(sr.Certs[0].PublicKey)
+	// The key that made the signatures must be the one in the certificate. Both
+	// are encoded here, as the block may encode the same key differently.
+	certSPKI, err := x509.MarshalPKIXPublicKey(sr.Certs[0].PublicKey)
 	if err != nil {
 		return sr, fmt.Errorf("marshal cert pubkey: %w", err)
 	}
-	if !bytes.Equal(mainCertSPKI, publicKeyBytes) {
-		// Allow re-encoding differences by comparing parsed public keys.
-		// Many APKs encode the same key with different DER details
-		// (e.g. parameter NULL vs absent) so a strict bytes.Equal can
-		// false-positive. ParsePKIXPublicKey already normalized one side
-		// (pubKey); compare by re-marshalling a normalized SPKI.
-		certPubMarshaled, _ := x509.MarshalPKIXPublicKey(sr.Certs[0].PublicKey)
-		if !bytes.Equal(certPubMarshaled, mainCertSPKI) {
-			return sr, errors.New("public key mismatch between certificate and signatures record")
-		}
-		// fall through: keys parse-equal, accept
+	recordSPKI, err := x509.MarshalPKIXPublicKey(pubKey)
+	if err != nil {
+		return sr, fmt.Errorf("marshal public key: %w", err)
+	}
+	if !bytes.Equal(certSPKI, recordSPKI) {
+		return sr, errors.New("public key mismatch between certificate and signatures record")
 	}
 
 	// Parse digests

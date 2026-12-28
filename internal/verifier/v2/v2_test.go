@@ -9,6 +9,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/binary"
+	"strings"
 	"testing"
 
 	"pxy.se/go/apk-piv-sign/internal/algo"
@@ -30,7 +31,7 @@ func buildV2Block(t *testing.T, key *rsa.PrivateKey, cert *x509.Certificate) []b
 	signedData = append(signedData, lp(lp(cert.Raw))...)
 	signedData = append(signedData, lp(nil)...) // empty attrs
 
-	pubKey, err := x509.MarshalPKIXPublicKey(cert.PublicKey)
+	pubKey, err := x509.MarshalPKIXPublicKey(key.Public())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,6 +72,23 @@ func TestV2Verify_OK(t *testing.T) {
 	}
 	if !res.Verified || len(res.Signers) != 1 {
 		t.Errorf("not verified: %+v", res)
+	}
+}
+
+// A block can hold any certificate, and it has to be the one of the key that
+// made the signature.
+func TestV2Verify_OtherKey(t *testing.T) {
+	_, cert := makeKeyCert(t)
+	other, _ := makeKeyCert(t)
+	res, err := Verify(buildV2Block(t, other, cert))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Verified || len(res.Signers) != 1 {
+		t.Fatalf("accepted a signature by another key: %+v", res)
+	}
+	if errs := strings.Join(res.Signers[0].Errors, "\n"); !strings.Contains(errs, "public key mismatch") {
+		t.Errorf("unexpected errors %q", errs)
 	}
 }
 
