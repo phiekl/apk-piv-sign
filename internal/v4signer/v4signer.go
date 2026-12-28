@@ -42,7 +42,7 @@ const (
 // Config is the v4 signing configuration. Use the same key/cert as your v3
 // signer; v4 is a continuation of v3, not a separate identity.
 type Config struct {
-	PrivateKey crypto.PrivateKey
+	PrivateKey crypto.Signer
 	Cert       *x509.Certificate
 	// Algorithm must be one that the v3 or v2 block has, and Sign takes the
 	// content digest of it. Android expects SHA-512, verity or SHA-256, in that
@@ -59,7 +59,7 @@ type Config struct {
 	// SigningInfo inside signingInfos. The secondary signer's apkDigest is
 	// read from the v3.1 signing block.
 	V41BlockID    uint32
-	V41PrivateKey crypto.PrivateKey
+	V41PrivateKey crypto.Signer
 	V41Cert       *x509.Certificate
 	V41Algorithm  algo.Algorithm
 }

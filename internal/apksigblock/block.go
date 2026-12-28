@@ -99,7 +99,7 @@ func parsePairs(payload []byte) ([]Pair, error) {
 		}
 		pairLen := binary.LittleEndian.Uint64(payload[off : off+8])
 		off += 8
-		if pairLen < 4 || uint64(off)+pairLen > uint64(len(payload)) {
+		if pairLen < 4 || pairLen > uint64(len(payload)-off) {
 			return nil, fmt.Errorf("signing block: pair length out of range %d", pairLen)
 		}
 		id := binary.LittleEndian.Uint32(payload[off : off+4])

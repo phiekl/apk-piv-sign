@@ -25,7 +25,7 @@ func TestSignerPayloadV2_RSA(t *testing.T) {
 	digests := map[algo.ContentDigest][]byte{
 		algo.ChunkedSHA256: make([]byte, 32),
 	}
-	payload, err := SignerPayloadV2(cfg, digests)
+	payload, err := (Scheme{}).Payload(cfg, digests)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func TestSignerPayloadV3_ECDSA(t *testing.T) {
 	digests := map[algo.ContentDigest][]byte{
 		algo.ChunkedSHA256: make([]byte, 32),
 	}
-	payload, err := SignerPayloadV3(cfg, digests, 28, 0x7fffffff)
+	payload, err := (Scheme{MinSDK: 28, MaxSDK: 0x7fffffff}).Payload(cfg, digests)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func TestSignerMissingDigest(t *testing.T) {
 		PrivateKey: key, Certs: []*x509.Certificate{cert},
 		Algorithms: []algo.Algorithm{a},
 	}
-	if _, err := SignerPayloadV2(cfg, map[algo.ContentDigest][]byte{}); err == nil {
+	if _, err := (Scheme{}).Payload(cfg, map[algo.ContentDigest][]byte{}); err == nil {
 		t.Error("expected error for missing digest")
 	}
 }

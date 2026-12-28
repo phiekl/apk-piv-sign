@@ -20,72 +20,28 @@ import (
 
 // SignerConfig describes one signer's keys and chosen algorithms.
 type SignerConfig struct {
-	PrivateKey crypto.PrivateKey
+	PrivateKey crypto.Signer
 	Certs      []*x509.Certificate
 	Algorithms []algo.Algorithm // signature algorithms to use; first cert is the signing cert
 }
 
-// SignerPayloadV2 returns the per-signer payload (no outer LP wrapping the
-// list of signers). Caller is expected to length-prefix this and concatenate
-// multiple signers' payloads.
-func SignerPayloadV2(cfg *SignerConfig, contentDigests map[algo.ContentDigest][]byte) ([]byte, error) {
-	signedData, err := buildSignedData(cfg, contentDigests, false, 0, 0)
-	if err != nil {
-		return nil, err
-	}
-	return buildSigner(cfg, signedData, false, 0, 0)
+// Scheme specifies the SDK range for a signing block. The v2 block
+// has no SDK range. NextMinSDK identifies a newer block in the same APK.
+type Scheme struct {
+	MinSDK, MaxSDK int32
+	NextMinSDK     int32
 }
 
-// SignerPayloadV3 mirrors SignerPayloadV2 with v3 fields.
-func SignerPayloadV3(cfg *SignerConfig, contentDigests map[algo.ContentDigest][]byte, minSdk, maxSdk int32) ([]byte, error) {
-	signedData, err := buildSignedData(cfg, contentDigests, true, minSdk, maxSdk)
+// Payload returns the signed entry for one signer in this scheme.
+func (scheme Scheme) Payload(cfg *SignerConfig, digests map[algo.ContentDigest][]byte) ([]byte, error) {
+	signedData, err := scheme.buildSignedData(cfg, digests)
 	if err != nil {
 		return nil, err
 	}
-	return buildSigner(cfg, signedData, true, minSdk, maxSdk)
+	return buildSigner(cfg, signedData, scheme.MinSDK != 0, scheme.MinSDK, scheme.MaxSDK)
 }
 
-// V2Block builds the value of the APK Signing Scheme v2 ID-value pair.
-// Layout (LE u32 length-prefixed):
-//
-//	signers (LP)
-//	  signer (LP)
-//	    signed-data (LP) =
-//	      digests (LP) [ for each algo: (algId u32, digest LP) ]
-//	      certificates (LP) [ for each cert: cert LP ]
-//	      additional-attrs (LP)  -- empty for now
-//	    signatures (LP) [ for each algo: (algId u32, signature LP) ]
-//	    public_key (LP) -- DER-encoded SubjectPublicKeyInfo
-func V2Block(cfg *SignerConfig, contentDigests map[algo.ContentDigest][]byte) ([]byte, error) {
-	signedData, err := buildSignedData(cfg, contentDigests, false, 0, 0)
-	if err != nil {
-		return nil, err
-	}
-	signer, err := buildSigner(cfg, signedData, false, 0, 0)
-	if err != nil {
-		return nil, err
-	}
-	// outer signers wrapper
-	out := lpUint32(signer)
-	return out, nil
-}
-
-// V3Block builds the v3 ID-value pair.
-// Differs from v2 by adding minSdk/maxSdk in both the signer header and inside
-// signed-data.
-func V3Block(cfg *SignerConfig, contentDigests map[algo.ContentDigest][]byte, minSdk, maxSdk int32) ([]byte, error) {
-	signedData, err := buildSignedData(cfg, contentDigests, true, minSdk, maxSdk)
-	if err != nil {
-		return nil, err
-	}
-	signer, err := buildSigner(cfg, signedData, true, minSdk, maxSdk)
-	if err != nil {
-		return nil, err
-	}
-	return lpUint32(signer), nil
-}
-
-func buildSignedData(cfg *SignerConfig, digests map[algo.ContentDigest][]byte, isV3 bool, minSdk, maxSdk int32) ([]byte, error) {
+func (scheme Scheme) buildSignedData(cfg *SignerConfig, digests map[algo.ContentDigest][]byte) ([]byte, error) {
 	// digests block
 	var d []byte
 	for _, alg := range cfg.Algorithms {
@@ -105,16 +61,26 @@ func buildSignedData(cfg *SignerConfig, digests map[algo.ContentDigest][]byte, i
 	}
 	certsBlock := lpUint32(c)
 
-	// additional attributes (empty for v2; for v3 we still leave empty)
-	attrsBlock := lpUint32(nil)
-
-	out := append([]byte{}, digestsBlock...)
-	out = append(out, certsBlock...)
-	if isV3 {
-		out = append(out, uint32LE(uint32(minSdk))...)
-		out = append(out, uint32LE(uint32(maxSdk))...)
+	out := append(digestsBlock, certsBlock...)
+	if scheme.MinSDK != 0 {
+		out = append(out, uint32LE(uint32(scheme.MinSDK))...)
+		out = append(out, uint32LE(uint32(scheme.MaxSDK))...)
 	}
-	out = append(out, attrsBlock...)
+
+	// Android checks these signed attributes to detect removal of a
+	// newer signature. The v2 attribute names v3 by its scheme number.
+	// The v3 attribute names the first SDK that should find v3.1.
+	var attrs []byte
+	if scheme.NextMinSDK != 0 {
+		const strippingProtection = 0xbeeff00d
+		const rotationMinSDK = 0x559f8b02
+		if scheme.MinSDK == 0 {
+			attrs = lpUint32(append(uint32LE(strippingProtection), uint32LE(3)...))
+		} else {
+			attrs = lpUint32(append(uint32LE(rotationMinSDK), uint32LE(uint32(scheme.NextMinSDK))...))
+		}
+	}
+	out = append(out, lpUint32(attrs)...)
 	return out, nil
 }
 

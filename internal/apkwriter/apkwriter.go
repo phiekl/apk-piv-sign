@@ -24,14 +24,13 @@ import (
 	zippkg "pxy.se/go/apk-piv-sign/internal/zip"
 )
 
-var _ = errors.New
-
 // SignedAPKWriter writes a signed APK out to w using src as the input.
 type SignedAPKWriter struct {
 	Src     datasource.DataSource
 	Signers []*signer.SignerConfig
 
-	// Optional v3 SDK range; when both are zero, only v2 is written.
+	// SkipV2 allows a v3 signature to use just one operation on the card.
+	SkipV2             bool
 	V3MinSdk, V3MaxSdk int32
 
 	// Optional v3.1 (block id 0x1b93ad61). When V31MinSdk > 0 a v3.1 pair is
@@ -103,18 +102,21 @@ func (sw *SignedAPKWriter) Write(w io.Writer) error {
 
 	// Build signing block pairs.
 	var pairs []signer.Pair
-	v2Value, err := buildSchemePair(sw.Signers, digests, false, sw.V3MinSdk, sw.V3MaxSdk)
-	if err != nil {
-		return err
+	if !sw.SkipV2 {
+		v2Value, err := buildSchemePair(sw.Signers, digests, signer.Scheme{NextMinSDK: sw.V3MinSdk})
+		if err != nil {
+			return err
+		}
+		pairs = append(pairs, signer.Pair{ID: apksigblock.IDV2Signature, Value: v2Value})
 	}
-	pairs = append(pairs, signer.Pair{ID: apksigblock.IDV2Signature, Value: v2Value})
-
 	if sw.V3MinSdk != 0 || sw.V3MaxSdk != 0 {
 		v3Max := sw.V3MaxSdk
 		if sw.V31MinSdk != 0 && (v3Max == 0 || v3Max >= sw.V31MinSdk) {
 			v3Max = sw.V31MinSdk - 1
 		}
-		v3Value, err := buildSchemePair(sw.Signers, digests, true, sw.V3MinSdk, v3Max)
+		v3Value, err := buildSchemePair(sw.Signers, digests, signer.Scheme{
+			MinSDK: sw.V3MinSdk, MaxSDK: v3Max, NextMinSDK: sw.V31MinSdk,
+		})
 		if err != nil {
 			return err
 		}
@@ -122,7 +124,9 @@ func (sw *SignedAPKWriter) Write(w io.Writer) error {
 	}
 
 	if sw.V31MinSdk != 0 {
-		v31Value, err := buildSchemePair(sw.Signers, digests, true, sw.V31MinSdk, sw.V31MaxSdk)
+		v31Value, err := buildSchemePair(sw.Signers, digests, signer.Scheme{
+			MinSDK: sw.V31MinSdk, MaxSDK: sw.V31MaxSdk,
+		})
 		if err != nil {
 			return err
 		}
@@ -220,16 +224,10 @@ func (sw *SignedAPKWriter) buildAligned(eocd *zippkg.EOCD) (datasource.DataSourc
 	return datasource.NewBytes(entryBuf.Bytes()), patchedCD, nil
 }
 
-func buildSchemePair(signers []*signer.SignerConfig, digests map[algo.ContentDigest][]byte, isV3 bool, minSdk, maxSdk int32) ([]byte, error) {
+func buildSchemePair(signers []*signer.SignerConfig, digests map[algo.ContentDigest][]byte, scheme signer.Scheme) ([]byte, error) {
 	var out []byte
 	for _, s := range signers {
-		var raw []byte
-		var err error
-		if isV3 {
-			raw, err = signer.SignerPayloadV3(s, digests, minSdk, maxSdk)
-		} else {
-			raw, err = signer.SignerPayloadV2(s, digests)
-		}
+		raw, err := scheme.Payload(s, digests)
 		if err != nil {
 			return nil, err
 		}

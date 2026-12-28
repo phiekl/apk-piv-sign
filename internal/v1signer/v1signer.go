@@ -15,7 +15,6 @@ package v1signer
 import (
 	"crypto"
 	"crypto/ecdsa"
-	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/x509"
@@ -25,6 +24,7 @@ import (
 	"math/big"
 	"strings"
 
+	"pxy.se/go/apk-piv-sign/internal/algo"
 	"pxy.se/go/apk-piv-sign/internal/datasource"
 	zippkg "pxy.se/go/apk-piv-sign/internal/zip"
 )
@@ -39,8 +39,10 @@ type Output struct {
 
 // SignerConfig holds the key material for v1 signing.
 type SignerConfig struct {
-	PrivateKey crypto.PrivateKey
+	PrivateKey crypto.Signer
 	Cert       *x509.Certificate
+	// V2 and V3 tell which other schemes the APK is signed with.
+	V2, V3 bool
 }
 
 // Sign generates the three v1 signature files for the given APK entries.
@@ -50,7 +52,7 @@ func Sign(ds datasource.DataSource, entries []zippkg.CDEntry, cfg *SignerConfig)
 		return nil, fmt.Errorf("v1signer: manifest: %w", err)
 	}
 
-	sf := buildSF(manifest, entrySections)
+	sf := buildSF(manifest, entrySections, cfg)
 
 	ext := extensionForKey(cfg.Cert.PublicKey)
 	sigAlg := signatureAlgorithmForKey(cfg.Cert.PublicKey)
@@ -77,13 +79,13 @@ func buildManifest(ds datasource.DataSource, entries []zippkg.CDEntry) ([]byte, 
 	var buf []byte
 
 	buf = append(buf, "Manifest-Version: 1.0\r\n"...)
-	buf = append(buf, "Created-By: 1.0 (apksig-go)\r\n"...)
+	buf = append(buf, "Created-By: apk-piv-sign\r\n"...)
 	buf = append(buf, "\r\n"...)
 
 	var sections []sectionInfo
 
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name, "META-INF/") {
+		if IsSignatureFile(e.Name) {
 			continue
 		}
 		if e.Name == "" || strings.HasSuffix(e.Name, "/") {
@@ -92,7 +94,7 @@ func buildManifest(ds datasource.DataSource, entries []zippkg.CDEntry) ([]byte, 
 
 		data, err := zippkg.ReadEntry(ds, &e)
 		if err != nil {
-			continue
+			return nil, nil, fmt.Errorf("read %q: %w", e.Name, err)
 		}
 
 		h := sha256.Sum256(data)
@@ -133,15 +135,25 @@ func appendManifestAttr(buf *[]byte, key, value string) {
 	}
 }
 
-func buildSF(manifest []byte, sections []sectionInfo) []byte {
+func buildSF(manifest []byte, sections []sectionInfo, cfg *SignerConfig) []byte {
 	var buf []byte
 
 	h := sha256.Sum256(manifest)
 	manifestDigest := base64.StdEncoding.EncodeToString(h[:])
 
 	buf = append(buf, "Signature-Version: 1.0\r\n"...)
+	var schemes []string
+	if cfg.V2 {
+		schemes = append(schemes, "2")
+	}
+	if cfg.V3 {
+		schemes = append(schemes, "3")
+	}
+	if len(schemes) > 0 {
+		appendManifestAttr(&buf, "X-Android-APK-Signed", strings.Join(schemes, ", "))
+	}
 	appendManifestAttr(&buf, "SHA-256-Digest-Manifest", manifestDigest)
-	buf = append(buf, "Created-By: 1.0 (apksig-go)\r\n"...)
+	buf = append(buf, "Created-By: apk-piv-sign\r\n"...)
 	buf = append(buf, "\r\n"...)
 
 	for _, sec := range sections {
@@ -215,22 +227,12 @@ func signatureAlgorithmForKey(pub interface{}) asn1.ObjectIdentifier {
 	return oidSHA256WithRSA
 }
 
-func signDigest(priv crypto.PrivateKey, hash crypto.Hash, digest []byte) ([]byte, error) {
-	switch k := priv.(type) {
-	case *rsa.PrivateKey:
-		return rsa.SignPKCS1v15(rand.Reader, k, hash, digest)
-	case *ecdsa.PrivateKey:
-		return ecdsa.SignASN1(rand.Reader, k, digest)
+func buildPKCS7(sfBytes []byte, priv crypto.Signer, cert *x509.Certificate, digestAlg, sigAlg asn1.ObjectIdentifier) ([]byte, error) {
+	algorithm, err := algo.PickAlgorithm(priv)
+	if err != nil {
+		return nil, err
 	}
-	return nil, fmt.Errorf("unsupported key type %T", priv)
-}
-
-func buildPKCS7(sfBytes []byte, priv crypto.PrivateKey, cert *x509.Certificate, digestAlg, sigAlg asn1.ObjectIdentifier) ([]byte, error) {
-	h := crypto.SHA256.New()
-	h.Write(sfBytes)
-	digest := h.Sum(nil)
-
-	signature, err := signDigest(priv, crypto.SHA256, digest)
+	signature, err := algorithm.Sign(priv, sfBytes)
 	if err != nil {
 		return nil, fmt.Errorf("sign: %w", err)
 	}
@@ -310,4 +312,20 @@ func appendLength(length int, dst []byte) []byte {
 		return append(dst, 0x82, byte(length>>8), byte(length))
 	}
 	return append(dst, 0x83, byte(length>>16), byte(length>>8), byte(length))
+}
+
+// IsSignatureFile reports whether the entry belongs to a previous JAR signature.
+func IsSignatureFile(name string) bool {
+	name = strings.ToUpper(name)
+	if !strings.HasPrefix(name, "META-INF/") {
+		return false
+	}
+	if name == "META-INF/MANIFEST.MF" {
+		return true
+	}
+	if strings.HasSuffix(name, ".SF") || strings.HasSuffix(name, ".RSA") ||
+		strings.HasSuffix(name, ".DSA") || strings.HasSuffix(name, ".EC") {
+		return true
+	}
+	return false
 }

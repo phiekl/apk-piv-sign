@@ -8,6 +8,7 @@ package v1signer
 import (
 	"archive/zip"
 	"bytes"
+	"crypto"
 	"crypto/x509"
 	"io"
 	"testing"
@@ -27,7 +28,7 @@ func makeTestAPK(t *testing.T) []byte {
 	})
 }
 
-func testV1RoundTrip(t *testing.T, priv interface{}, cert *x509.Certificate) {
+func testV1RoundTrip(t *testing.T, priv crypto.Signer, cert *x509.Certificate) {
 	apkBytes := makeTestAPK(t)
 	ds := datasource.NewBytes(apkBytes)
 

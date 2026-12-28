@@ -6,6 +6,7 @@
 package algo
 
 import (
+	"crypto"
 	"testing"
 
 	"pxy.se/go/apk-piv-sign/internal/testutil"
@@ -107,5 +108,24 @@ func TestContentDigestSizes(t *testing.T) {
 	}
 	if VerityChunkedSHA256.Hash() == nil {
 		t.Error("verity hash factory nil")
+	}
+}
+
+// An opaque signer exposes the operations available on a hardware key.
+type opaqueSigner struct{ crypto.Signer }
+
+func TestOpaqueSigner(t *testing.T) {
+	key := testutil.RSAKey(t)
+	s := opaqueSigner{key}
+	for _, id := range []SigID{SigRSAPKCS1SHA256, SigRSAPSSSHA256} {
+		a, _ := ByID(id)
+		msg := []byte("APK signed data")
+		sig, err := a.Sign(s, msg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := a.Verify(s.Public(), msg, sig); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

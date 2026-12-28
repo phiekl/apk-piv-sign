@@ -168,49 +168,37 @@ func decodeDSASig(sig []byte) (r, s *big.Int, err error) {
 	return dsaSig.R, dsaSig.S, nil
 }
 
-// Sign produces a signature over `signed` using the given private key, sized
-// for this algorithm. Mirrors Verify().
-func (a Algorithm) Sign(priv interface{}, signed []byte) ([]byte, error) {
+// Sign asks the signer to sign the digest and checks the result against
+// its public key. The certificate on a PIV card can outlive its key.
+func (a Algorithm) Sign(key crypto.Signer, signed []byte) ([]byte, error) {
+	if a.IsDSA {
+		return nil, errors.New("DSA signing is unsupported")
+	}
+	var opts crypto.SignerOpts = a.HashFunc
+	if a.IsRSAPSS {
+		opts = &rsa.PSSOptions{SaltLength: a.HashFunc.Size(), Hash: a.HashFunc}
+	}
 	h := a.HashFunc.New()
 	h.Write(signed)
-	digest := h.Sum(nil)
-	switch {
-	case a.IsRSAPSS:
-		rsaPriv, ok := priv.(*rsa.PrivateKey)
-		if !ok {
-			return nil, fmt.Errorf("RSA-PSS expects *rsa.PrivateKey, got %T", priv)
-		}
-		return rsa.SignPSS(rand.Reader, rsaPriv, a.HashFunc, digest, &rsa.PSSOptions{
-			SaltLength: a.HashFunc.Size(),
-			Hash:       a.HashFunc,
-		})
-	case a.IsECDSA:
-		ecPriv, ok := priv.(*ecdsa.PrivateKey)
-		if !ok {
-			return nil, fmt.Errorf("ECDSA expects *ecdsa.PrivateKey, got %T", priv)
-		}
-		return ecdsa.SignASN1(rand.Reader, ecPriv, digest)
-	case a.IsDSA:
-		return nil, errors.New("DSA signing not supported")
-	default: // RSA PKCS#1 v1.5
-		rsaPriv, ok := priv.(*rsa.PrivateKey)
-		if !ok {
-			return nil, fmt.Errorf("RSA-PKCS1 expects *rsa.PrivateKey, got %T", priv)
-		}
-		return rsa.SignPKCS1v15(rand.Reader, rsaPriv, a.HashFunc, digest)
+	sig, err := key.Sign(rand.Reader, h.Sum(nil), opts)
+	if err != nil {
+		return nil, fmt.Errorf("sign digest: %w", err)
 	}
+	if err := a.Verify(key.Public(), signed, sig); err != nil {
+		return nil, fmt.Errorf("signature does not match the public key: %w", err)
+	}
+	return sig, nil
 }
 
-// PickAlgorithm chooses an appropriate Algorithm for the given private key
-// type. Default to ChunkedSHA256 + matching key.
-func PickAlgorithm(priv interface{}) (Algorithm, error) {
-	switch priv.(type) {
-	case *rsa.PrivateKey:
+// PickAlgorithm selects the APK signature algorithm from the public key.
+func PickAlgorithm(key crypto.Signer) (Algorithm, error) {
+	switch key.Public().(type) {
+	case *rsa.PublicKey:
 		a, _ := ByID(SigRSAPKCS1SHA256)
 		return a, nil
-	case *ecdsa.PrivateKey:
+	case *ecdsa.PublicKey:
 		a, _ := ByID(SigECDSASHA256)
 		return a, nil
 	}
-	return Algorithm{}, fmt.Errorf("unsupported key type %T", priv)
+	return Algorithm{}, fmt.Errorf("unsupported public key type %T", key.Public())
 }
