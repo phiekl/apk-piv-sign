@@ -9,8 +9,10 @@ import (
 	"archive/zip"
 	"bytes"
 	"crypto"
+	"crypto/sha256"
 	"crypto/x509"
-	"io"
+	"encoding/base64"
+	"fmt"
 	"testing"
 
 	"pxy.se/go/apk-piv-sign/internal/datasource"
@@ -28,10 +30,12 @@ func makeTestAPK(t *testing.T) []byte {
 	})
 }
 
-func testV1RoundTrip(t *testing.T, priv crypto.Signer, cert *x509.Certificate) {
+// signTestAPK signs a test APK with v1 and calls change on its files, by name,
+// before it writes them.
+func signTestAPK(t *testing.T, priv crypto.Signer, cert *x509.Certificate, change func(files map[string][]byte)) []byte {
+	t.Helper()
 	apkBytes := makeTestAPK(t)
 	ds := datasource.NewBytes(apkBytes)
-
 	eocd, err := zippkg.FindEOCD(ds)
 	if err != nil {
 		t.Fatal(err)
@@ -45,65 +49,88 @@ func testV1RoundTrip(t *testing.T, priv crypto.Signer, cert *x509.Certificate) {
 		t.Fatalf("Sign: %v", err)
 	}
 
-	// Build a new APK with v1 signature files injected
-	var signed bytes.Buffer
-	zr, err := zip.NewReader(bytes.NewReader(apkBytes), int64(len(apkBytes)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	ww := zip.NewWriter(&signed)
-	for _, f := range zr.File {
-		rc, err := f.Open()
-		if err != nil {
-			t.Fatal(err)
-		}
-		w, err := ww.Create(f.Name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := io.Copy(w, rc); err != nil {
-			t.Fatal(err)
-		}
-		rc.Close()
-	}
-	for name, data := range map[string][]byte{
+	files := map[string][]byte{
 		"META-INF/MANIFEST.MF":          out.Manifest,
 		"META-INF/CERT.SF":              out.SF,
 		"META-INF/CERT" + out.Extension: out.PKCS7,
-	} {
-		w, err := ww.Create(name)
+	}
+	for i := range entries {
+		data, err := zippkg.ReadEntry(ds, &entries[i])
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := w.Write(data); err != nil {
+		files[entries[i].Name] = data
+	}
+	change(files)
+
+	var signed bytes.Buffer
+	w := zip.NewWriter(&signed)
+	for name, data := range files {
+		f, err := w.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.Write(data); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := ww.Close(); err != nil {
+	if err := w.Close(); err != nil {
 		t.Fatal(err)
 	}
+	return signed.Bytes()
+}
 
-	// Verify with the existing v1 verifier
-	signedBytes := signed.Bytes()
-	signedDS := datasource.NewBytes(signedBytes)
-	signedEOCD, err := zippkg.FindEOCD(signedDS)
+func verifyV1(t *testing.T, apk []byte) *v1pkg.Result {
+	t.Helper()
+	ds := datasource.NewBytes(apk)
+	eocd, err := zippkg.FindEOCD(ds)
 	if err != nil {
 		t.Fatal(err)
 	}
-	signedEntries, err := zippkg.ParseCD(signedDS, signedEOCD)
+	entries, err := zippkg.ParseCD(ds, eocd)
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	res, err := v1pkg.Verify(signedDS, signedEntries)
+	res, err := v1pkg.Verify(ds, entries)
 	if err != nil {
 		t.Fatalf("Verify: %v", err)
 	}
+	return res
+}
+
+func testV1RoundTrip(t *testing.T, priv crypto.Signer, cert *x509.Certificate) {
+	t.Helper()
+	res := verifyV1(t, signTestAPK(t, priv, cert, func(map[string][]byte) {}))
 	if !res.Verified {
-		t.Errorf("v1 not verified. Errors: %v", res.Errors)
-		for _, s := range res.Signers {
-			t.Errorf("  signer %s: verified=%v errors=%v", s.SFFile, s.Verified, s.Errors)
-		}
+		t.Errorf("v1 not verified: %+v", res)
+	}
+}
+
+func TestV1ChangedAPK(t *testing.T) {
+	key := testutil.RSAKey(t)
+	cert := testutil.Cert(t, key, "v1-test")
+	for _, tc := range []struct {
+		name   string
+		change func(files map[string][]byte)
+	}{
+		{"added file", func(f map[string][]byte) { f["classes2.dex"] = []byte("added") }},
+		{"changed file", func(f map[string][]byte) { f["classes.dex"] = []byte("changed") }},
+		{"removed file", func(f map[string][]byte) { delete(f, "classes.dex") }},
+		{"added file with a manifest section", func(f map[string][]byte) {
+			f["classes2.dex"] = []byte("added")
+			sum := sha256.Sum256(f["classes2.dex"])
+			f["META-INF/MANIFEST.MF"] = fmt.Appendf(f["META-INF/MANIFEST.MF"],
+				"Name: classes2.dex\r\nSHA-256-Digest: %s\r\n\r\n", base64.StdEncoding.EncodeToString(sum[:]))
+		}},
+		{"changed signature file", func(f map[string][]byte) {
+			f["META-INF/CERT.SF"] = append(f["META-INF/CERT.SF"], "\r\n"...)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if res := verifyV1(t, signTestAPK(t, key, cert, tc.change)); res.Verified {
+				t.Errorf("accepted the APK: %+v", res)
+			}
+		})
 	}
 }
 

@@ -14,9 +14,8 @@
 // Verification:
 //  1. For each .SF, find the matching .RSA/.DSA/.EC, parse PKCS#7,
 //     verify the signature over the .SF bytes using the embedded cert.
-//  2. The .SF either contains a digest of the entire MANIFEST.MF
-//     (X-Android-APK-Signed / -Digest-Manifest) and/or per-entry digests
-//     that must match the per-entry digests in MANIFEST.MF.
+//  2. The .SF has a digest of the entire MANIFEST.MF (-Digest-Manifest), or
+//     digests of all its sections.
 //  3. Each per-entry digest in MANIFEST.MF must match the actual digest of
 //     the corresponding ZIP entry's uncompressed data.
 package v1
@@ -48,7 +47,6 @@ type Result struct {
 	Verified bool
 	Signers  []SignerResult
 	Errors   []string
-	Warnings []string
 }
 
 // SignerResult is per-signature-file outcome.
@@ -58,7 +56,6 @@ type SignerResult struct {
 	Verified bool
 	Cert     *x509.Certificate
 	Errors   []string
-	Warnings []string
 }
 
 // Verify runs the v1 verification given the APK's parsed central directory.
@@ -158,18 +155,12 @@ func Verify(ds datasource.DataSource, entries []zippkg.CDEntry) (*Result, error)
 
 	// Verify ZIP entries match the per-entry manifest digests.
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name, "META-INF/") {
-			// META-INF entries (other than MANIFEST/SF/RSA themselves) are
-			// generally not protected; mismatch here would be a manifest bug
-			// (already handled below by missing-entry warnings).
-			continue
-		}
-		if e.Name == "" || strings.HasSuffix(e.Name, "/") {
+		if !needsDigest(e.Name) {
 			continue
 		}
 		expected, ok := manifestEntryDigests[e.Name]
 		if !ok {
-			res.Warnings = append(res.Warnings, fmt.Sprintf("entry not in manifest: %s", e.Name))
+			res.Errors = append(res.Errors, fmt.Sprintf("no digest for %s in MANIFEST.MF", e.Name))
 			continue
 		}
 		data, err := zippkg.ReadEntry(ds, &e)
@@ -254,8 +245,7 @@ func Verify(ds datasource.DataSource, entries []zippkg.CDEntry) (*Result, error)
 			continue
 		}
 		main := sfSections[0]
-		// Either X-Android-APK-Signed-* whole-manifest digest, or per-entry
-		// digests must match.
+		// The digest of the whole manifest must match, or those of all sections.
 		if !verifyManifestDigest(main, manifestBytes) {
 			// Fall back to per-entry verification: each .SF section's digest
 			// of "section i of MANIFEST.MF".
@@ -371,16 +361,26 @@ func verifyManifestDigest(sfMain jarmanifest.Section, manifestBytes []byte) bool
 	return false
 }
 
+// needsDigest reports whether Android requires a signed digest for the entry. It
+// ignores directories and everything in META-INF.
+func needsDigest(name string) bool {
+	return name != "" && !strings.HasPrefix(name, "META-INF/") && !strings.HasSuffix(name, "/")
+}
+
+// verifySFPerEntry checks that the sections of the .SF file and the manifest
+// match, and that no file is only in the manifest, which isn't signed itself.
 func verifySFPerEntry(sfSections, manifestSections []jarmanifest.Section, manifestBytes []byte) error {
 	manifestByName := map[string]jarmanifest.Section{}
 	for _, s := range manifestSections {
 		manifestByName[s.Name()] = s
 	}
+	signed := map[string]bool{}
 	for _, sfSec := range sfSections {
 		name := sfSec.Name()
 		if name == "" {
 			continue
 		}
+		signed[name] = true
 		mfSec, ok := manifestByName[name]
 		if !ok {
 			return fmt.Errorf("manifest section missing for %s", name)
@@ -416,6 +416,11 @@ func verifySFPerEntry(sfSections, manifestSections []jarmanifest.Section, manife
 		}
 		if !matched {
 			return fmt.Errorf("section digest mismatch for %s", name)
+		}
+	}
+	for name := range manifestByName {
+		if needsDigest(name) && !signed[name] {
+			return fmt.Errorf("%s is not signed", name)
 		}
 	}
 	return nil
