@@ -32,6 +32,7 @@
 package v4
 
 import (
+	"bytes"
 	"crypto/x509"
 	"encoding/binary"
 	"errors"
@@ -39,7 +40,13 @@ import (
 	"io"
 
 	"pxy.se/go/apk-piv-sign/internal/algo"
+	"pxy.se/go/apk-piv-sign/internal/apksigblock"
+	"pxy.se/go/apk-piv-sign/internal/datasource"
+	"pxy.se/go/apk-piv-sign/internal/digest"
+	v2pkg "pxy.se/go/apk-piv-sign/internal/verifier/v2"
+	v3pkg "pxy.se/go/apk-piv-sign/internal/verifier/v3"
 	"pxy.se/go/apk-piv-sign/internal/x509util"
+	zippkg "pxy.se/go/apk-piv-sign/internal/zip"
 )
 
 // SigningInfoBlock is the outcome for one v4.1 signature. Error tells why
@@ -71,9 +78,18 @@ type Result struct {
 	ExtraBlocks []SigningInfoBlock
 }
 
-// Parse reads and verifies a v4 .idsig blob. The caller passes the file size of
-// the corresponding APK so we can build the signed-data correctly.
-func Parse(idsig []byte, apkFileSize int64) (*Result, error) {
+// Only these are defined for the Merkle tree.
+const (
+	hashAlgSHA256 uint32 = 1
+	log2BlockSize byte   = 12
+)
+
+// Verify checks a v4 .idsig blob and that it belongs to apk. The signatures
+// cover the root of a Merkle tree over the whole APK, and the content digest
+// from the signing block of the APK. The signer must be the same as there. The
+// error is about the first signature, and the result has those of v4.1.
+func Verify(idsig []byte, apk datasource.DataSource) (*Result, error) {
+	apkFileSize := apk.Size()
 	res := &Result{}
 	r := newLEReader(idsig)
 	version, err := r.u32()
@@ -114,6 +130,25 @@ func Parse(idsig []byte, apkFileSize int64) (*Result, error) {
 	res.Log2BlockSize = log2bs
 	res.Salt = salt
 	res.RawRootHash = rootHash
+
+	if hashAlg != hashAlgSHA256 || log2bs != log2BlockSize {
+		return res, fmt.Errorf("v4: unsupported hash algorithm %d or block size 2^%d", hashAlg, log2bs)
+	}
+	apkBytes, err := datasource.ReadAll(apk)
+	if err != nil {
+		return res, fmt.Errorf("v4: read APK: %w", err)
+	}
+	if !bytes.Equal(digest.VeritySaltedRootHash(apkBytes, salt), rootHash) {
+		return res, errors.New("v4: the root hash does not match the APK")
+	}
+	eocd, err := zippkg.FindEOCD(apk)
+	if err != nil {
+		return res, fmt.Errorf("v4: EOCD: %w", err)
+	}
+	block, err := apksigblock.Find(apk, eocd)
+	if err != nil {
+		return res, fmt.Errorf("v4: APK Signing Block: %w", err)
+	}
 
 	// Parse mandatory SigningInfo (first entry of signingInfos)
 	sr := newLEReader(signingInfosBytes)
@@ -158,10 +193,15 @@ func Parse(idsig []byte, apkFileSize int64) (*Result, error) {
 	if err := a.Verify(cert.PublicKey, signedData, signature); err != nil {
 		return res, fmt.Errorf("verify signature: %w", err)
 	}
-	// Sanity: publicKey must round-trip the cert's SPKI.
-	mainSPKI, err := x509.MarshalPKIXPublicKey(cert.PublicKey)
-	if err == nil && len(publicKeyDER) > 0 && string(mainSPKI) != string(publicKeyDER) {
-		// Not fatal; many real .idsig files match exactly so we surface as warning.
+	if err := checkPublicKey(publicKeyDER, cert); err != nil {
+		return res, err
+	}
+	schemeID := apksigblock.IDV3Signature
+	if block.FindPair(schemeID) == nil {
+		schemeID = apksigblock.IDV2Signature
+	}
+	if err := checkAPKSigner(block, schemeID, cert, apkDigest); err != nil {
+		return res, err
 	}
 	res.Verified = true
 
@@ -237,19 +277,97 @@ func Parse(idsig []byte, apkFileSize int64) (*Result, error) {
 		biSignedData := buildSignedData(apkFileSize, uint32(res.HashAlgorithm), res.Log2BlockSize, res.Salt, res.RawRootHash, biAPKDigest, biCertDER, biAdditional)
 		if err := biAlg.Verify(biCert.PublicKey, biSignedData, biSignature); err != nil {
 			eb.Error = fmt.Sprintf("verify signature: %v", err)
+		} else if err := checkPublicKey(biPubKeyDER, biCert); err != nil {
+			eb.Error = err.Error()
+		} else if err := checkAPKSigner(block, blockID, biCert, biAPKDigest); err != nil {
+			eb.Error = err.Error()
 		} else {
 			eb.Verified = true
-		}
-
-		// Sanity check publicKey matches cert.
-		if biSPKI, err := x509.MarshalPKIXPublicKey(biCert.PublicKey); err == nil && len(biPubKeyDER) > 0 && string(biSPKI) != string(biPubKeyDER) {
-			// Non-fatal.
 		}
 
 		res.ExtraBlocks = append(res.ExtraBlocks, eb)
 	}
 
 	return res, nil
+}
+
+// digestOrder is the order in which Android picks the content digest for v4 when
+// the APK has several. It doesn't depend on the algorithm of the v4 signature.
+var digestOrder = []algo.ContentDigest{algo.ChunkedSHA512, algo.VerityChunkedSHA256, algo.ChunkedSHA256}
+
+// checkAPKSigner reports an error if the signature of the APK with the given ID
+// is not by cert alone, or if apkDigest is not the content digest that Android
+// picks from it.
+func checkAPKSigner(block *apksigblock.Block, id uint32, cert *x509.Certificate, apkDigest []byte) error {
+	pair := block.FindPair(id)
+	if pair == nil {
+		return fmt.Errorf("the APK has no signature with ID %#x", id)
+	}
+	var verified bool
+	var signers int
+	var certs []*x509.Certificate
+	var digests map[algo.ContentDigest][]byte
+	switch id {
+	case apksigblock.IDV2Signature:
+		res, err := v2pkg.Verify(pair.Value)
+		if err != nil {
+			return err
+		}
+		verified, signers, digests = res.Verified, len(res.Signers), res.AlgorithmDigests
+		if signers == 1 {
+			certs = res.Signers[0].Certs
+		}
+	case apksigblock.IDV3Signature, apksigblock.IDV31Signature:
+		res, err := v3pkg.Verify(pair.Value)
+		if err != nil {
+			return err
+		}
+		verified, signers, digests = res.Verified, len(res.Signers), res.AlgorithmDigests
+		if signers == 1 {
+			certs = res.Signers[0].Certs
+		}
+	default:
+		return fmt.Errorf("unsupported signature ID %#x", id)
+	}
+	if signers != 1 {
+		return fmt.Errorf("expected one signer in the signature with ID %#x, got %d", id, signers)
+	}
+	if !verified {
+		return fmt.Errorf("the signature with ID %#x is not valid", id)
+	}
+	if len(certs) == 0 || !cert.Equal(certs[0]) {
+		return fmt.Errorf("the certificate is not the one in the signature with ID %#x", id)
+	}
+	for _, d := range digestOrder {
+		if want, ok := digests[d]; ok {
+			if !bytes.Equal(apkDigest, want) {
+				return fmt.Errorf("the APK digest does not match the signature with ID %#x", id)
+			}
+			return nil
+		}
+	}
+	return fmt.Errorf("the signature with ID %#x has no supported content digest", id)
+}
+
+// checkPublicKey reports an error if der is not the public key of cert. Both
+// are encoded here, as der may encode the same key differently.
+func checkPublicKey(der []byte, cert *x509.Certificate) error {
+	key, err := x509.ParsePKIXPublicKey(der)
+	if err != nil {
+		return fmt.Errorf("parse public key: %w", err)
+	}
+	recordSPKI, err := x509.MarshalPKIXPublicKey(key)
+	if err != nil {
+		return fmt.Errorf("marshal public key: %w", err)
+	}
+	certSPKI, err := x509.MarshalPKIXPublicKey(cert.PublicKey)
+	if err != nil {
+		return fmt.Errorf("marshal cert pubkey: %w", err)
+	}
+	if !bytes.Equal(certSPKI, recordSPKI) {
+		return errors.New("public key mismatch between certificate and signing info")
+	}
+	return nil
 }
 
 // buildSignedData reproduces V4Signature.getSignedData() byte-for-byte.
@@ -286,8 +404,8 @@ func appendLP(dst, b []byte) []byte {
 	return dst
 }
 
-// leReader is a tiny stateful parser; we don't reuse pkg/buf because v4 uses
-// uint8 fields.
+// leReader is a small stateful parser. It is separate from internal/buf, as v4
+// has uint8 fields.
 type leReader struct {
 	b   []byte
 	off int
