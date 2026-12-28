@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Package jarmanifest parses META-INF/MANIFEST.MF and signature files (.SF).
 // Both formats follow the same "main-section + per-entry section" layout
 // where attributes are "Name: Value" lines, sections are blank-line separated,

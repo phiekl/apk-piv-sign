@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Package apkwriter assembles a signed APK by writing the original bytes up
 // to the central directory, splicing in an APK Signing Block, then writing
 // the central directory and an updated EOCD whose CD offset has been moved

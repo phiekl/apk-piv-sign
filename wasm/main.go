@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 //go:build js && wasm
 
 //go:debug x509negativeserial=1

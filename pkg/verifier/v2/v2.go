@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Package v2 implements APK Signature Scheme v2 verification.
 //
 // Block layout (all integers little-endian; uint32 length prefixes):

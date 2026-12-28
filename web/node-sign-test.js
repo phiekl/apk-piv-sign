@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Test signing via WASM under Node.js
 //   node web/node-sign-test.js <input.apk> <key.pem> <cert.pem>
 const fs = require('fs');

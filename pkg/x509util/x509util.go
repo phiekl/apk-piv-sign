@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Package x509util wraps x509.ParseCertificate with a lenient fallback that
 // accepts certificates whose PrintableString fields contain characters Go's
 // strict parser rejects (notably '@' and '/' which appear in many vendor

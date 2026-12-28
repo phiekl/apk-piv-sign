@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Package signer builds the v2/v3 APK Signing Block payload for one or more
 // signers. It does NOT touch the APK file directly; the caller (apkwriter)
 // composes the final on-disk layout.

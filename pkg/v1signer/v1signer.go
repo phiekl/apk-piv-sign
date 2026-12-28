@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Package v1signer creates JAR-signed (APK Signature Scheme v1) META-INF files.
 //
 // It produces three files that get injected into the APK's ZIP:

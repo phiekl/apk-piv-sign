@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Package apkverifier orchestrates v1/v2/v3 signature verification for an APK.
 //
 // Strategy:

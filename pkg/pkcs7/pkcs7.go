@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Package pkcs7 parses CMS / PKCS#7 SignedData structures used by JAR
 // signing (.RSA / .DSA / .EC files inside META-INF). We support DER-encoded
 // signatures, which is what every modern signer produces; legacy BER-encoded

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // apksign signs an APK with a given private key + certificate, producing a
 // signed APK that can be installed on Android.
 //

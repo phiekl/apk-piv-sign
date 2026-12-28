@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Package digest verity helpers. APK verity uses 4 KiB pages, an 8-byte
 // zero salt prepended to each digest input, and emits the per-algo digest
 // as rootHash (32 bytes) || totalSize (8 bytes LE).

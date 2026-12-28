@@ -1,3 +1,9 @@
+<!--
+SPDX-FileCopyrightText: 2026 Agus Ibrahim
+
+SPDX-License-Identifier: Apache-2.0
+-->
+
 # apksig-go
 
 A pure-Go port of Android's [apksig](https://android.googlesource.com/platform/tools/apksig)

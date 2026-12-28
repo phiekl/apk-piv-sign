@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Package v4signer builds a .idsig file for an already-signed APK.
 //
 // The .idsig file does NOT modify the APK; it sits alongside it and lets the

@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Package keystore loads private keys and certificates from binary keystore
 // formats commonly produced by Android tooling: JKS (Java KeyStore),
 // JCEKS (Java Cryptography Extension KeyStore), and PKCS#12.

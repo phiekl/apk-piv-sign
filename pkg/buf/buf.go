@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Package buf provides length-prefixed slice utilities used throughout the
 // APK Signing Block format. Java apksig calls these via ByteBuffer; we reuse a
 // stateful Reader for the same effect.

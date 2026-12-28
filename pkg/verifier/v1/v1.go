@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Package v1 implements JAR signing (APK Signature Scheme v1) verification.
 //
 // v1 layout inside META-INF/:

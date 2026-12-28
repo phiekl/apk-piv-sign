@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Package algo encodes the SignatureAlgorithm table from apksig (apk/v2/v3).
 // Each algorithm carries its on-wire ID, content-digest algorithm, and the
 // JCA-style metadata translated to crypto/* primitives.

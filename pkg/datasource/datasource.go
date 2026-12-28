@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Package datasource provides a WASM-safe random-access view over APK bytes.
 // It deliberately avoids os.File-specific APIs and works with any io.ReaderAt.
 package datasource

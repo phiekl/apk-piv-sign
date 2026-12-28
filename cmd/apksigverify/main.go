@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // apksigverify is a CLI to verify APK signatures using the apksig Go port.
 
 //go:debug x509negativeserial=1

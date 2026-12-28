@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Package e2e contains end-to-end integration tests that exercise the full
 // sign+verify pipeline against real APK fixtures, optionally cross-checking
 // against the upstream apksigner reference tool when it is available.

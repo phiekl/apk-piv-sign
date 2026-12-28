@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Package zip parses ZIP/APK structural records (EOCD, Central Directory).
 // We do byte-exact parsing because APK signing depends on absolute offsets.
 package zip

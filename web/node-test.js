@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // node-test.js — runs the WASM module under Node to verify it works headless.
 //   node web/node-test.js path/to/file.apk
 const fs = require('fs');

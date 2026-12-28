@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Package axml is a minimal binary AndroidManifest.xml parser. We extract the
 // minSdkVersion attribute by scanning all start-element chunks for the well-
 // known android:minSdkVersion resource ID (0x0101020c). This is more robust

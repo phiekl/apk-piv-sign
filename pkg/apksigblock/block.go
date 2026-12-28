@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Package apksigblock locates and parses the APK Signing Block, the
 // container that holds v2/v3/v3.1 signature schemes and other ID-value
 // pairs (e.g. source stamp, lineage). Layout per Android docs:

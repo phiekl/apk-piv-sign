@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Package v4 implements APK Signature Scheme v4 verification.
 //
 // v4 is shipped as a separate ".idsig" file alongside the APK. Layout:

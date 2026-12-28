@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // apksigverifyv4 verifies an APK Signature Scheme v4 signature stored in a
 // .idsig file alongside an APK. Usage:
 //   apksigverifyv4 -apk app.apk -idsig app.apk.idsig

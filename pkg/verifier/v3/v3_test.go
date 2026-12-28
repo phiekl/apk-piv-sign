@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Package v3 tests cover synthetic v3 block parsing including SDK-range
 // validation, certificate↔SPKI consistency check, and lineage attribute
 // surfacing.

@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 Agus Ibrahim
+#
+# SPDX-License-Identifier: Apache-2.0
+
 # Cross-validates apksig-go vs apksigner over a directory of APKs.
 # Usage: ./tools/cross-validate.sh /path/to/apks/
 set -u

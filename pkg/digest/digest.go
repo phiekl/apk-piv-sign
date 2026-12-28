@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Package digest computes the chunked content digest used by APK Signature
 // Schemes v2/v3. The APK is conceptually split into three sections:
 //

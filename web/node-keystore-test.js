@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Test signing via WASM with a JKS or PKCS#12 keystore under Node.js.
 //   node web/node-keystore-test.js <input.apk> <keystore> <storepass> [alias]
 const fs = require('fs');

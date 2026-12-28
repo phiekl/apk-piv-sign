@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Agus Ibrahim
+//
+// SPDX-License-Identifier: Apache-2.0
+
 // Package lineage decodes the SigningCertificateLineage attribute (proof of
 // rotation) found in v3 signers' additional-attributes.
 //
