@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 Agus Ibrahim
+// SPDX-FileCopyrightText: 2026 Philip Eklöf
 //
 // SPDX-License-Identifier: Apache-2.0
 
@@ -49,32 +50,6 @@ func TestBytesReadAtEOF(t *testing.T) {
 	n, err := b.ReadAt(out, 0)
 	if !errors.Is(err, io.EOF) || n != 2 {
 		t.Errorf("expected EOF after 2 bytes, got n=%d err=%v", n, err)
-	}
-}
-
-type strReaderAt struct{ s string }
-
-func (r *strReaderAt) ReadAt(p []byte, off int64) (int, error) {
-	if off >= int64(len(r.s)) {
-		return 0, io.EOF
-	}
-	n := copy(p, r.s[off:])
-	if n < len(p) {
-		return n, io.EOF
-	}
-	return n, nil
-}
-
-func TestReaderAt(t *testing.T) {
-	r := NewReaderAt(&strReaderAt{s: "abcdefgh"}, 8)
-	out := make([]byte, 3)
-	r.ReadAt(out, 4)
-	if string(out) != "efg" {
-		t.Errorf("read: %q", out)
-	}
-	got, _ := ReadAll(r.Slice(2, 4))
-	if string(got) != "cdef" {
-		t.Errorf("slice: %q", got)
 	}
 }
 

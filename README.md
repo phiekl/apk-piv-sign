@@ -19,10 +19,6 @@ SPDX-License-Identifier: Apache-2.0
 | **SigningCertificateLineage**    | ✅ | – |
 | **zipalign** (4-byte entry alignment) | ✅ | ✅ |
 
-Verified APKs signed by this library are accepted byte-for-byte by Google's
-upstream `apksigner` reference tool. Verification has been cross-validated
-against `apksigner` on 100+ real APKs (`tests/e2e`).
-
 ## Architecture
 
 ```
@@ -42,11 +38,8 @@ internal/
 ├── x509util/       # Lenient X.509 parser (handles Huawei/legacy quirks)
 ├── axml/           # Binary AndroidManifest.xml parser (extract minSdkVersion)
 ├── zip/            # ZIP / EOCD / CD parsing + zipalign helpers
-├── datasource/     # io.ReaderAt-based view abstraction (WASM-safe)
+├── datasource/     # Random access view over the APK bytes
 └── buf/            # Length-prefixed slice helpers
-
-testdata/apk/       # Real APK fixtures for end-to-end tests
-tests/e2e/          # Integration tests including apksigner cross-check
 ```
 
 ## Testing
@@ -54,9 +47,6 @@ tests/e2e/          # Integration tests including apksigner cross-check
 ```sh
 go test ./...
 ```
-
-The `tests/e2e/TestCrossValidate_Apksigner` test compares this port's output
-against Google's reference `apksigner` if it is on `PATH` (skipped otherwise).
 
 ## Compatibility
 

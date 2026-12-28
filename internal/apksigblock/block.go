@@ -32,14 +32,9 @@ const (
 
 // Well-known IDs.
 const (
-	IDV2Signature    uint32 = 0x7109871a
-	IDV3Signature    uint32 = 0xf05368c0
-	IDV31Signature   uint32 = 0x1b93ad61
-	IDV4Signature    uint32 = 0x42726577 // "wreB" (also written "Brew")
-	IDSourceStampV1  uint32 = 0x2b09189e
-	IDSourceStampV2  uint32 = 0x6dff800d
-	IDPaddingPair    uint32 = 0x42726577
-	IDDependencyInfo uint32 = 0x504b4453
+	IDV2Signature  uint32 = 0x7109871a
+	IDV3Signature  uint32 = 0xf05368c0
+	IDV31Signature uint32 = 0x1b93ad61
 )
 
 // Block represents the parsed APK Signing Block.

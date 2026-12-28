@@ -59,7 +59,10 @@ type Attribute struct {
 	Value []byte
 }
 
-func Verify(blockValue []byte, minSdk, maxSdk int) (*Result, error) {
+// Verify parses the payload of a v3 or v3.1 block and verifies the signatures of
+// each signer over its signed data. The caller has to compare the returned
+// content digests with those of the APK.
+func Verify(blockValue []byte) (*Result, error) {
 	res := &Result{
 		ContentDigestsToVerify: map[algo.ContentDigest]struct{}{},
 		AlgorithmDigests:       map[algo.ContentDigest][]byte{},

@@ -12,8 +12,8 @@
 //  3. End of Central Directory record
 //
 // Each section is divided into 1MiB chunks. The digest of each chunk is
-// computed as H(0x5a || chunkLen(LE) || chunk). The final content digest is
-// H(0xa5 || totalChunks(LE) || concat(chunkDigests)).
+// computed as H(0xa5 || chunkLen(LE) || chunk). The final content digest is
+// H(0x5a || totalChunks(LE) || concat(chunkDigests)).
 package digest
 
 import (
@@ -71,9 +71,6 @@ func computeChunked(
 	hashes := make(map[algo.ContentDigest][]byte, len(algorithms))
 	for _, a := range algorithms {
 		hashes[a] = make([]byte, 0, chunkCount*int64(a.Size()))
-		// Top-level digest prefix: 0xa5 || chunkCount(LE) is appended later;
-		// for now we only collect chunk digests.
-		_ = hashes[a]
 	}
 	if err := digestChunks(algorithms, hashes, beforeBlock); err != nil {
 		return nil, err
@@ -87,17 +84,7 @@ func computeChunked(
 	out := make(map[algo.ContentDigest][]byte, len(algorithms))
 	for _, a := range algorithms {
 		h := a.Hash()
-		var prefix [5]byte
-		prefix[0] = 0x5a
-		binary.LittleEndian.PutUint32(prefix[1:], uint32(chunkCount))
-		// Build top-level digest: H(0x5a || chunkCount || concat(chunkDigests))
-		// NOTE: apksig uses 0x5a for chunks and 0xa5 for top-level. We follow that.
-		_ = prefix
-		topPrefix := []byte{0x5a}
-		// Java apksig uses 0x5a for chunk and 0xa5 for top:
-		// chunk: 0xa5 || chunkLen || data — actually Java uses 0xa5 for chunk
-		// and 0x5a for top-level. We use the same convention.
-		topPrefix[0] = 0x5a
+		// The digest of the whole APK is H(0x5a || chunkCount || chunkDigests).
 		var hdr [5]byte
 		hdr[0] = 0x5a
 		binary.LittleEndian.PutUint32(hdr[1:], uint32(chunkCount))

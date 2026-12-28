@@ -86,7 +86,7 @@ func lp(b []byte) []byte {
 func TestV3Verify_OK(t *testing.T) {
 	key, cert := makeKeyCert(t)
 	block := buildV3Block(t, key, cert, 28, 0x7fffffff)
-	res, err := Verify(block, 24, 35)
+	res, err := Verify(block)
 	if err != nil {
 		t.Fatalf("Verify: %v", err)
 	}
@@ -107,7 +107,7 @@ func TestV3Verify_TamperedSig(t *testing.T) {
 	block := buildV3Block(t, key, cert, 28, 0x7fffffff)
 	// Flip a byte deep inside (signature payload).
 	block[len(block)-100] ^= 0xff
-	res, _ := Verify(block, 24, 35)
+	res, _ := Verify(block)
 	if res.Verified {
 		t.Error("expected verification failure on tampered signature")
 	}
@@ -116,7 +116,7 @@ func TestV3Verify_TamperedSig(t *testing.T) {
 func TestV3Verify_EmptySigners(t *testing.T) {
 	// Just an empty outer LP signers list.
 	block := lp(nil)
-	if _, err := Verify(block, 24, 35); err == nil {
+	if _, err := Verify(block); err == nil {
 		t.Error("expected error for empty signers")
 	}
 }

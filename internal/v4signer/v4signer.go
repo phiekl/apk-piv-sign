@@ -161,21 +161,21 @@ func readContentDigest(src datasource.DataSource, a algo.Algorithm) ([]byte, err
 	if err != nil {
 		return nil, err
 	}
-	tryPair := func(id uint32, isV3 bool) ([]byte, error) {
+	tryPair := func(id uint32) ([]byte, error) {
 		p := block.FindPair(id)
 		if p == nil {
 			return nil, nil
 		}
-		dg, err := extractDigest(p.Value, a, isV3)
+		dg, err := extractDigest(p.Value, a)
 		if err != nil {
 			return nil, err
 		}
 		return dg, nil
 	}
-	if dg, err := tryPair(apksigblock.IDV3Signature, true); err == nil && dg != nil {
+	if dg, err := tryPair(apksigblock.IDV3Signature); err == nil && dg != nil {
 		return dg, nil
 	}
-	if dg, err := tryPair(apksigblock.IDV2Signature, false); err == nil && dg != nil {
+	if dg, err := tryPair(apksigblock.IDV2Signature); err == nil && dg != nil {
 		return dg, nil
 	}
 	return nil, errors.New("no v3/v2 signing block content digest found for requested algorithm")
@@ -195,7 +195,7 @@ func readContentDigestByID(src datasource.DataSource, blockID uint32, a algo.Alg
 	if p == nil {
 		return nil, fmt.Errorf("no signing block pair for ID %#x", blockID)
 	}
-	dg, err := extractDigest(p.Value, a, true)
+	dg, err := extractDigest(p.Value, a)
 	if err != nil {
 		return nil, err
 	}
@@ -207,7 +207,7 @@ func readContentDigestByID(src datasource.DataSource, blockID uint32, a algo.Alg
 
 // extractDigest pulls the per-algorithm digest out of the first signer's
 // signed-data digests block in a v2/v3 ID-value pair.
-func extractDigest(blockValue []byte, a algo.Algorithm, isV3 bool) ([]byte, error) {
+func extractDigest(blockValue []byte, a algo.Algorithm) ([]byte, error) {
 	r := buf.New(blockValue)
 	signers, err := r.LengthPrefixedSlice()
 	if err != nil {

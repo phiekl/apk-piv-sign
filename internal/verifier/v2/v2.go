@@ -30,7 +30,6 @@ type Result struct {
 	Verified bool
 	Signers  []SignerResult
 	Errors   []string
-	Warnings []string
 	// ContentDigestsToVerify is the union of digest algorithms whose signature
 	// passed; the orchestrator must recompute the APK content digests for these
 	// algorithms and compare against each signer's claimed digests.
@@ -55,7 +54,7 @@ type SignerResult struct {
 // Verify parses the v2 signing block payload and verifies each signer's
 // signatures over signed-data. Caller is responsible for cross-checking the
 // returned content digests against APK chunks.
-func Verify(blockValue []byte, minSdk, maxSdk int) (*Result, error) {
+func Verify(blockValue []byte) (*Result, error) {
 	res := &Result{
 		ContentDigestsToVerify: map[algo.ContentDigest]struct{}{},
 		AlgorithmDigests:       map[algo.ContentDigest][]byte{},
@@ -76,7 +75,7 @@ func Verify(blockValue []byte, minSdk, maxSdk int) (*Result, error) {
 			idx++
 			continue
 		}
-		sr, err := parseAndVerifySigner(signerSlice, idx, minSdk, maxSdk)
+		sr, err := parseAndVerifySigner(signerSlice, idx)
 		if err != nil {
 			sr.Errors = append(sr.Errors, err.Error())
 		}
@@ -102,7 +101,7 @@ func Verify(blockValue []byte, minSdk, maxSdk int) (*Result, error) {
 	return res, nil
 }
 
-func parseAndVerifySigner(signer *buf.Reader, idx, minSdk, maxSdk int) (*SignerResult, error) {
+func parseAndVerifySigner(signer *buf.Reader, idx int) (*SignerResult, error) {
 	sr := &SignerResult{Index: idx, ContentDigests: map[algo.ContentDigest][]byte{}}
 	signedDataSlice, err := signer.LengthPrefixedSlice()
 	if err != nil {

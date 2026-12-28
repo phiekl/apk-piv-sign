@@ -105,12 +105,7 @@ func testV1RoundTrip(t *testing.T, priv interface{}, cert *x509.Certificate) {
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	out, err := Sign(ds, entries, &SignerConfig{
-		PrivateKey: priv,
-		Cert:       cert,
-		Name:       "CERT",
-	})
+	out, err := Sign(ds, entries, &SignerConfig{PrivateKey: priv, Cert: cert})
 	if err != nil {
 		t.Fatalf("Sign: %v", err)
 	}

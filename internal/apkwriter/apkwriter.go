@@ -11,7 +11,6 @@ package apkwriter
 
 import (
 	"bytes"
-	"crypto/x509"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -80,7 +79,7 @@ func (sw *SignedAPKWriter) Write(w io.Writer) error {
 	)
 
 	if sw.Align {
-		entriesBeforeCD, cdBytes, err = sw.buildAligned(beforeEnd, eocd)
+		entriesBeforeCD, cdBytes, err = sw.buildAligned(eocd)
 		if err != nil {
 			return err
 		}
@@ -133,7 +132,7 @@ func (sw *SignedAPKWriter) Write(w io.Writer) error {
 	signingBlock := signer.AssembleSigningBlock(pairs)
 
 	// Stream output.
-	if _, err := copyDS(w, entriesBeforeCD); err != nil {
+	if _, err := datasource.Copy(w, entriesBeforeCD); err != nil {
 		return fmt.Errorf("copy entries: %w", err)
 	}
 	if _, err := w.Write(signingBlock); err != nil {
@@ -151,12 +150,12 @@ func (sw *SignedAPKWriter) Write(w io.Writer) error {
 }
 
 // buildAligned produces an aligned entry region and patched CD bytes.
-func (sw *SignedAPKWriter) buildAligned(beforeEnd int64, eocd *zippkg.EOCD) (datasource.DataSource, []byte, error) {
+func (sw *SignedAPKWriter) buildAligned(eocd *zippkg.EOCD) (datasource.DataSource, []byte, error) {
 	entries, err := zippkg.ParseCD(sw.Src, eocd)
 	if err != nil {
 		return nil, nil, fmt.Errorf("parse CD: %w", err)
 	}
-	plans, _, err := zippkg.ComputeAlignPlan(sw.Src, entries)
+	plans, err := zippkg.ComputeAlignPlan(sw.Src, entries)
 	if err != nil {
 		return nil, nil, fmt.Errorf("align plan: %w", err)
 	}
@@ -176,7 +175,7 @@ func (sw *SignedAPKWriter) buildAligned(beforeEnd int64, eocd *zippkg.EOCD) (dat
 		if e.CompressionMethod != 0 {
 			// Compressed entry: copy raw bytes verbatim (no LFH rewrite).
 			entrySize := plans[i].OriginalLFHSize + plans[i].DataSize + ddSize
-			n, err := copyDS(&entryBuf, sw.Src.Slice(plans[i].EntryStart, entrySize))
+			n, err := datasource.Copy(&entryBuf, sw.Src.Slice(plans[i].EntryStart, entrySize))
 			if err != nil {
 				return nil, nil, fmt.Errorf("copy entry %s: %w", e.Name, err)
 			}
@@ -188,7 +187,7 @@ func (sw *SignedAPKWriter) buildAligned(beforeEnd int64, eocd *zippkg.EOCD) (dat
 			dataOff := outOffset + plans[i].OriginalLFHSize
 			if dataOff%4 == 0 {
 				entrySize := plans[i].OriginalLFHSize + plans[i].DataSize + ddSize
-				n, err := copyDS(&entryBuf, sw.Src.Slice(plans[i].EntryStart, entrySize))
+				n, err := datasource.Copy(&entryBuf, sw.Src.Slice(plans[i].EntryStart, entrySize))
 				if err != nil {
 					return nil, nil, fmt.Errorf("copy entry %s: %w", e.Name, err)
 				}
@@ -201,7 +200,7 @@ func (sw *SignedAPKWriter) buildAligned(beforeEnd int64, eocd *zippkg.EOCD) (dat
 				outOffset += n
 				if ddSize > 0 {
 					ddStart := plans[i].EntryStart + plans[i].OriginalLFHSize + plans[i].DataSize
-					nd, err := copyDS(&entryBuf, sw.Src.Slice(ddStart, ddSize))
+					nd, err := datasource.Copy(&entryBuf, sw.Src.Slice(ddStart, ddSize))
 					if err != nil {
 						return nil, nil, fmt.Errorf("copy dd %s: %w", e.Name, err)
 					}
@@ -262,32 +261,4 @@ func dataDescriptorSize(ds datasource.DataSource, e *zippkg.CDEntry, dataEnd int
 		return 16, nil
 	}
 	return 12, nil
-}
-
-func copyDS(w io.Writer, ds datasource.DataSource) (int64, error) {
-	const blk = 1 << 20
-	buf := make([]byte, blk)
-	off := int64(0)
-	for off < ds.Size() {
-		n := int64(blk)
-		if ds.Size()-off < n {
-			n = ds.Size() - off
-		}
-		if _, err := ds.ReadAt(buf[:n], off); err != nil {
-			return off, err
-		}
-		if _, err := w.Write(buf[:n]); err != nil {
-			return off, err
-		}
-		off += n
-	}
-	return off, nil
-}
-
-// CertSubject is convenience for printing.
-func CertSubject(c *x509.Certificate) string {
-	if c == nil {
-		return ""
-	}
-	return c.Subject.String()
 }

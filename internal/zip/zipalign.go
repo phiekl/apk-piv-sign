@@ -18,59 +18,39 @@ const (
 	alignment     = 4      // 4-byte alignment for uncompressed entries
 )
 
-// AlignPlan describes how each entry's LFH should be modified for alignment.
+// AlignPlan describes where an entry is in the source.
 type AlignPlan struct {
 	// OriginalLFHSize is the size of the original LFH (30 + nameLen + extraLen).
 	OriginalLFHSize int64
-	// NewExtraLen is the new extra field length (includes alignment padding).
-	NewExtraLen int64
 	// DataSize is the compressed data size (copied verbatim).
 	DataSize int64
 	// EntryStart is the original start offset of this entry in the source.
 	EntryStart int64
 }
 
-// ComputeAlignPlan builds an alignment plan for all entries.
-// Returns the per-entry plans and the total byte delta (how much larger the
-// aligned output will be compared to the original entry region).
-func ComputeAlignPlan(ds datasource.DataSource, entries []CDEntry) ([]AlignPlan, int64, error) {
+// ComputeAlignPlan locates the header and data of each entry. The padding
+// depends on the offset in the output, and WriteAlignedEntry computes it.
+func ComputeAlignPlan(ds datasource.DataSource, entries []CDEntry) ([]AlignPlan, error) {
 	plans := make([]AlignPlan, len(entries))
-	var totalDelta int64
 
 	for i, e := range entries {
 		// Determine original entry layout
 		hdr := make([]byte, 30)
 		if _, err := ds.ReadAt(hdr, e.LFHOffset); err != nil {
-			return nil, 0, err
+			return nil, err
 		}
 		nameLen := int64(binary.LittleEndian.Uint16(hdr[26:28]))
 		origExtraLen := int64(binary.LittleEndian.Uint16(hdr[28:30]))
 		origLFHSize := 30 + nameLen + origExtraLen
 
-		var newExtraLen int64
-		if e.CompressionMethod == 0 {
-			// Stored entry: needs alignment
-			// data offset = entryStart + 30 + nameLen + newExtraLen
-			// We want (entryStart + 30 + nameLen + newExtraLen) % alignment == 0
-			// Account for any cumulative delta from prior entries by using
-			// a placeholder that will be resolved during streaming.
-			// For plan computation, assume this is the first entry at its original offset.
-			// The actual alignment will be computed during streaming with running offset.
-			newExtraLen = alignExtraLen(e.LFHOffset, nameLen)
-		} else {
-			newExtraLen = origExtraLen
-		}
-
 		plans[i] = AlignPlan{
 			OriginalLFHSize: origLFHSize,
-			NewExtraLen:     newExtraLen,
 			DataSize:        int64(e.CompressedSize),
 			EntryStart:      e.LFHOffset,
 		}
-		totalDelta += (newExtraLen - origExtraLen)
 	}
 
-	return plans, totalDelta, nil
+	return plans, nil
 }
 
 // alignExtraLen computes the extra field length needed to 4-byte align
@@ -99,7 +79,7 @@ func WriteAlignedEntry(w io.Writer, ds datasource.DataSource, e *CDEntry, plan *
 	if e.CompressionMethod == 0 {
 		newExtraLen = alignExtraLen(outOffset, nameLen)
 	} else {
-		newExtraLen = plan.NewExtraLen
+		newExtraLen = plan.OriginalLFHSize - 30 - nameLen
 	}
 
 	// Write LFH with patched extra field length
@@ -135,7 +115,7 @@ func WriteAlignedEntry(w io.Writer, ds datasource.DataSource, e *CDEntry, plan *
 	dataSize := plan.DataSize
 	if dataSize > 0 {
 		dataSlice := ds.Slice(dataOff, dataSize)
-		if _, err := copyToWriter(w, dataSlice); err != nil {
+		if _, err := datasource.Copy(w, dataSlice); err != nil {
 			return 0, err
 		}
 	}
@@ -155,24 +135,4 @@ func PatchCDOffsets(cdBytes []byte, entries []CDEntry, offsets []int64) []byte {
 		off += int(e.HeaderSize)
 	}
 	return patched
-}
-
-func copyToWriter(w io.Writer, ds datasource.DataSource) (int64, error) {
-	const blk = 1 << 20
-	buf := make([]byte, blk)
-	off := int64(0)
-	for off < ds.Size() {
-		n := int64(blk)
-		if ds.Size()-off < n {
-			n = ds.Size() - off
-		}
-		if _, err := ds.ReadAt(buf[:n], off); err != nil {
-			return off, err
-		}
-		if _, err := w.Write(buf[:n]); err != nil {
-			return off, err
-		}
-		off += n
-	}
-	return off, nil
 }

@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 Agus Ibrahim
+// SPDX-FileCopyrightText: 2026 Philip Eklöf
 //
 // SPDX-License-Identifier: Apache-2.0
 
@@ -12,7 +13,6 @@ package x509util
 import (
 	"bytes"
 	"crypto/x509"
-	"errors"
 	"strings"
 )
 
@@ -163,5 +163,3 @@ func isPrintable(b byte) bool {
 		b == '*' ||
 		b == '&'
 }
-
-var _ = errors.New // keep errors import

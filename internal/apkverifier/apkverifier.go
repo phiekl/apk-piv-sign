@@ -32,41 +32,24 @@ import (
 
 // Result summarises verification across schemes.
 type Result struct {
-	Verified       bool
-	V1Verified     bool
-	V2Verified     bool
-	V3Verified     bool
-	V31Verified    bool
-	HasV2Block     bool
-	HasV3Block     bool
-	HasV31Block    bool
-	V2             *v2pkg.Result
-	V3             *v3pkg.Result
-	V31            *v3pkg.Result
-	V1             *v1pkg.Result
-	DetectedMinSdk int
-	Errors         []string
-	Warnings       []string
-	SignerCerts    [][]byte // Encoded x509 of the apparent signer(s) (DER)
-
-	// Alignment info for uncompressed entries.
-	Aligned4KB      bool     // true if all uncompressed .so entries are 4KB-aligned
-	MisalignedFiles []string // entries that failed 4KB alignment check
+	Verified    bool
+	V1Verified  bool
+	V2Verified  bool
+	V3Verified  bool
+	V31Verified bool
+	V2          *v2pkg.Result
+	V3          *v3pkg.Result
+	V31         *v3pkg.Result
+	V1          *v1pkg.Result
+	Errors      []string
+	Warnings    []string
+	SignerCerts [][]byte // Encoded x509 of the apparent signer(s) (DER)
 }
 
-// V1Result is a placeholder kept for backwards compat with earlier scaffolding.
-type V1Result = v1pkg.Result
-
-// Verify runs the orchestrated verification on a DataSource. minSdk and maxSdk
-// constrain compatibility checks; pass 0 and 0 to use sensible defaults
-// (minSdk=24 for v2/v3 only, maxSdk = current).
-func Verify(ds datasource.DataSource, minSdk, maxSdk int) (*Result, error) {
-	if minSdk == 0 {
-		minSdk = 24
-	}
-	if maxSdk == 0 {
-		maxSdk = 35
-	}
+// Verify checks every signature scheme that it finds in ds. The result lists
+// the SDK ranges of the v3 and v3.1 signers, which it does not compare with the
+// platforms that the APK supports.
+func Verify(ds datasource.DataSource) (*Result, error) {
 	res := &Result{}
 	eocd, err := zippkg.FindEOCD(ds)
 	if err != nil {
@@ -92,8 +75,7 @@ func Verify(ds datasource.DataSource, minSdk, maxSdk int) (*Result, error) {
 	}
 
 	if p := mayFindPair(block, apksigblock.IDV31Signature); p != nil {
-		res.HasV31Block = true
-		v31r, vErr := v3pkg.Verify(p.Value, minSdk, maxSdk)
+		v31r, vErr := v3pkg.Verify(p.Value)
 		res.V31 = v31r
 		if vErr != nil {
 			res.Errors = append(res.Errors, "v3.1: "+vErr.Error())
@@ -107,8 +89,7 @@ func Verify(ds datasource.DataSource, minSdk, maxSdk int) (*Result, error) {
 		}
 	}
 	if p := mayFindPair(block, apksigblock.IDV3Signature); p != nil {
-		res.HasV3Block = true
-		v3r, vErr := v3pkg.Verify(p.Value, minSdk, maxSdk)
+		v3r, vErr := v3pkg.Verify(p.Value)
 		res.V3 = v3r
 		if vErr != nil {
 			res.Errors = append(res.Errors, "v3: "+vErr.Error())
@@ -127,8 +108,7 @@ func Verify(ds datasource.DataSource, minSdk, maxSdk int) (*Result, error) {
 		}
 	}
 	if p := mayFindPair(block, apksigblock.IDV2Signature); p != nil {
-		res.HasV2Block = true
-		v2r, vErr := v2pkg.Verify(p.Value, minSdk, maxSdk)
+		v2r, vErr := v2pkg.Verify(p.Value)
 		res.V2 = v2r
 		if vErr != nil {
 			res.Errors = append(res.Errors, "v2: "+vErr.Error())
@@ -168,18 +148,12 @@ func Verify(ds datasource.DataSource, minSdk, maxSdk int) (*Result, error) {
 	// the APK is effectively unverifiable on the lowest supported platform.
 	// apksigner enforces this strictly; we mirror that behaviour.
 	if effectiveMin := detectAPKMinSdk(ds, cdEntries); effectiveMin > 0 {
-		res.DetectedMinSdk = effectiveMin
 		if effectiveMin < 24 && !res.V1Verified {
 			res.Verified = false
 			res.Errors = append(res.Errors,
 				fmt.Sprintf("APK declares minSdk=%d but has no valid v1 (JAR) signature; required for Android < 7.0",
 					effectiveMin))
 		}
-	}
-
-	// Check 4KB page alignment for uncompressed .so entries.
-	if len(cdEntries) > 0 {
-		checkAlignment(ds, cdEntries, res)
 	}
 
 	return res, nil
@@ -202,29 +176,6 @@ func detectAPKMinSdk(ds datasource.DataSource, entries []zippkg.CDEntry) int {
 		}
 	}
 	return 0
-}
-
-func checkAlignment(ds datasource.DataSource, entries []zippkg.CDEntry, res *Result) {
-	allAligned := true
-	for i := range entries {
-		e := &entries[i]
-		// Only check uncompressed entries with .so extension
-		if e.CompressionMethod != 0 || len(e.Name) < 4 || e.Name[len(e.Name)-3:] != ".so" {
-			continue
-		}
-		dataOff, err := zippkg.EntryDataOffset(ds, e)
-		if err != nil {
-			continue
-		}
-		if dataOff%4096 != 0 {
-			allAligned = false
-			res.MisalignedFiles = append(res.MisalignedFiles, e.Name)
-		}
-	}
-	if len(res.MisalignedFiles) > 0 {
-		allAligned = false
-	}
-	res.Aligned4KB = allAligned
 }
 
 func mayFindPair(b *apksigblock.Block, id uint32) *apksigblock.Pair {

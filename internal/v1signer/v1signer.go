@@ -33,16 +33,14 @@ import (
 type Output struct {
 	Manifest  []byte // META-INF/MANIFEST.MF
 	SF        []byte // META-INF/CERT.SF
-	PKCS7     []byte // META-INF/CERT.RSA (or .EC / .DSA)
-	Extension string // ".RSA", ".DSA", or ".EC"
+	PKCS7     []byte // META-INF/CERT.RSA or META-INF/CERT.EC
+	Extension string // ".RSA" or ".EC"
 }
 
 // SignerConfig holds the key material for v1 signing.
 type SignerConfig struct {
 	PrivateKey crypto.PrivateKey
 	Cert       *x509.Certificate
-	// Name is the base name for META-INF files (default "CERT").
-	Name string
 }
 
 // Sign generates the three v1 signature files for the given APK entries.
@@ -52,10 +50,7 @@ func Sign(ds datasource.DataSource, entries []zippkg.CDEntry, cfg *SignerConfig)
 		return nil, fmt.Errorf("v1signer: manifest: %w", err)
 	}
 
-	sf, err := buildSF(manifest, entrySections)
-	if err != nil {
-		return nil, fmt.Errorf("v1signer: SF: %w", err)
-	}
+	sf := buildSF(manifest, entrySections)
 
 	ext := extensionForKey(cfg.Cert.PublicKey)
 	sigAlg := signatureAlgorithmForKey(cfg.Cert.PublicKey)
@@ -138,7 +133,7 @@ func appendManifestAttr(buf *[]byte, key, value string) {
 	}
 }
 
-func buildSF(manifest []byte, sections []sectionInfo) ([]byte, error) {
+func buildSF(manifest []byte, sections []sectionInfo) []byte {
 	var buf []byte
 
 	h := sha256.Sum256(manifest)
@@ -157,7 +152,7 @@ func buildSF(manifest []byte, sections []sectionInfo) ([]byte, error) {
 		buf = append(buf, "\r\n"...)
 	}
 
-	return buf, nil
+	return buf
 }
 
 // --- PKCS#7 / ASN.1 ---

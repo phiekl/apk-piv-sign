@@ -17,7 +17,7 @@ import (
 	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/sha512"
-	"crypto/x509"
+	"encoding/asn1"
 	"errors"
 	"fmt"
 	"hash"
@@ -77,24 +77,21 @@ type Algorithm struct {
 	IsRSAPSS      bool
 	IsECDSA       bool
 	IsDSA         bool
-	// MinSdk: minimum platform that recognizes this algorithm.
-	MinSdkV3 int
-	MinSdkV2 int
 }
 
 // All returns the set of supported algorithms in stable order.
 func All() []Algorithm {
 	return []Algorithm{
-		{SigRSAPSSSHA256, ChunkedSHA256, crypto.SHA256, true, false, false, 28, 24},
-		{SigRSAPSSSHA512, ChunkedSHA512, crypto.SHA512, true, false, false, 28, 24},
-		{SigRSAPKCS1SHA256, ChunkedSHA256, crypto.SHA256, false, false, false, 28, 24},
-		{SigRSAPKCS1SHA512, ChunkedSHA512, crypto.SHA512, false, false, false, 28, 24},
-		{SigECDSASHA256, ChunkedSHA256, crypto.SHA256, false, true, false, 28, 24},
-		{SigECDSASHA512, ChunkedSHA512, crypto.SHA512, false, true, false, 28, 24},
-		{SigDSASHA256, ChunkedSHA256, crypto.SHA256, false, false, true, 28, 24},
-		{SigVerityRSAPKCS1SHA256, VerityChunkedSHA256, crypto.SHA256, false, false, false, 28, 28},
-		{SigVerityECDSASHA256, VerityChunkedSHA256, crypto.SHA256, false, true, false, 28, 28},
-		{SigVerityDSASHA256, VerityChunkedSHA256, crypto.SHA256, false, false, true, 28, 28},
+		{SigRSAPSSSHA256, ChunkedSHA256, crypto.SHA256, true, false, false},
+		{SigRSAPSSSHA512, ChunkedSHA512, crypto.SHA512, true, false, false},
+		{SigRSAPKCS1SHA256, ChunkedSHA256, crypto.SHA256, false, false, false},
+		{SigRSAPKCS1SHA512, ChunkedSHA512, crypto.SHA512, false, false, false},
+		{SigECDSASHA256, ChunkedSHA256, crypto.SHA256, false, true, false},
+		{SigECDSASHA512, ChunkedSHA512, crypto.SHA512, false, true, false},
+		{SigDSASHA256, ChunkedSHA256, crypto.SHA256, false, false, true},
+		{SigVerityRSAPKCS1SHA256, VerityChunkedSHA256, crypto.SHA256, false, false, false},
+		{SigVerityECDSASHA256, VerityChunkedSHA256, crypto.SHA256, false, true, false},
+		{SigVerityDSASHA256, VerityChunkedSHA256, crypto.SHA256, false, false, true},
 	}
 }
 
@@ -159,7 +156,7 @@ func decodeDSASig(sig []byte) (r, s *big.Int, err error) {
 	var dsaSig struct {
 		R, S *big.Int
 	}
-	rest, err := unmarshalDSAASN1(sig, &dsaSig)
+	rest, err := asn1.Unmarshal(sig, &dsaSig)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -214,14 +211,4 @@ func PickAlgorithm(priv interface{}) (Algorithm, error) {
 		return a, nil
 	}
 	return Algorithm{}, fmt.Errorf("unsupported key type %T", priv)
-}
-
-// CertPublicKey extracts a typed public key from an x509 certificate.
-func CertPublicKey(cert *x509.Certificate) (interface{}, error) {
-	switch pub := cert.PublicKey.(type) {
-	case *rsa.PublicKey, *ecdsa.PublicKey, *dsa.PublicKey:
-		return pub, nil
-	default:
-		return nil, fmt.Errorf("unsupported certificate public key %T", pub)
-	}
 }

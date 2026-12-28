@@ -84,7 +84,7 @@ func TestRoundTrip_V2_RSA(t *testing.T) {
 	if err := w.Write(&out); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
-	res, err := apkverifier.Verify(datasource.NewBytes(out.Bytes()), 24, 35)
+	res, err := apkverifier.Verify(datasource.NewBytes(out.Bytes()))
 	if err != nil {
 		t.Fatalf("Verify: %v", err)
 	}
@@ -109,7 +109,7 @@ func TestRoundTrip_V3_ECDSA(t *testing.T) {
 	if err := w.Write(&out); err != nil {
 		t.Fatal(err)
 	}
-	res, _ := apkverifier.Verify(datasource.NewBytes(out.Bytes()), 24, 35)
+	res, _ := apkverifier.Verify(datasource.NewBytes(out.Bytes()))
 	if !res.V2Verified || !res.V3Verified {
 		t.Errorf("v2=%v v3=%v errors=%v", res.V2Verified, res.V3Verified, res.Errors)
 	}
@@ -132,7 +132,7 @@ func TestRoundTrip_V31_DualBlock(t *testing.T) {
 	if err := w.Write(&out); err != nil {
 		t.Fatal(err)
 	}
-	res, _ := apkverifier.Verify(datasource.NewBytes(out.Bytes()), 24, 35)
+	res, _ := apkverifier.Verify(datasource.NewBytes(out.Bytes()))
 	if !res.V2Verified || !res.V3Verified || !res.V31Verified {
 		t.Errorf("v2=%v v3=%v v3.1=%v", res.V2Verified, res.V3Verified, res.V31Verified)
 	}
@@ -155,7 +155,7 @@ func TestSignerCertSurvivesRoundTrip(t *testing.T) {
 	w := &SignedAPKWriter{Src: datasource.NewBytes(apk), Signers: []*signer.SignerConfig{cfg}}
 	var out bytes.Buffer
 	w.Write(&out)
-	res, _ := apkverifier.Verify(datasource.NewBytes(out.Bytes()), 24, 35)
+	res, _ := apkverifier.Verify(datasource.NewBytes(out.Bytes()))
 	if len(res.SignerCerts) == 0 {
 		t.Fatal("no signer certs returned")
 	}
@@ -182,7 +182,7 @@ func TestAlign_VerifiesAfterSigning(t *testing.T) {
 	if err := w.Write(&out); err != nil {
 		t.Fatalf("Write: %v", err)
 	}
-	res, err := apkverifier.Verify(datasource.NewBytes(out.Bytes()), 24, 35)
+	res, err := apkverifier.Verify(datasource.NewBytes(out.Bytes()))
 	if err != nil {
 		t.Fatalf("Verify: %v", err)
 	}
@@ -219,11 +219,45 @@ func TestAlign_DataOffsetAlignment(t *testing.T) {
 	if err := wr.Write(&out); err != nil {
 		t.Fatal(err)
 	}
-	res, err := apkverifier.Verify(datasource.NewBytes(out.Bytes()), 24, 35)
+	res, err := apkverifier.Verify(datasource.NewBytes(out.Bytes()))
 	if err != nil {
 		t.Fatalf("Verify: %v", err)
 	}
 	if !res.V2Verified {
 		t.Errorf("v2 should verify; errors=%v", res.Errors)
+	}
+}
+
+// Every scheme has to reject an APK that changed after it was signed.
+func TestTamperedAPK(t *testing.T) {
+	priv, cert := makeKeyAndCert(t, false)
+	a, _ := algo.ByID(algo.SigRSAPKCS1SHA256)
+	cfg := &signer.SignerConfig{
+		PrivateKey: priv, Certs: []*x509.Certificate{cert},
+		Algorithms: []algo.Algorithm{a},
+	}
+	w := &SignedAPKWriter{
+		Src: datasource.NewBytes(makeUnsignedAPK(t)), Signers: []*signer.SignerConfig{cfg},
+		V3MinSdk: 28, V3MaxSdk: 0x7fffffff,
+		V31MinSdk: 33, V31MaxSdk: 0x7fffffff,
+	}
+	var out bytes.Buffer
+	if err := w.Write(&out); err != nil {
+		t.Fatal(err)
+	}
+	signed := out.Bytes()
+	for _, tampered := range []bool{false, true} {
+		if tampered {
+			// The byte is in the file data, well before the signing block.
+			signed[100] ^= 0xff
+		}
+		res, err := apkverifier.Verify(datasource.NewBytes(signed))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.V2Verified == tampered || res.V3Verified == tampered || res.V31Verified == tampered {
+			t.Errorf("tampered %t: v2=%t v3=%t v3.1=%t errors=%v", tampered,
+				res.V2Verified, res.V3Verified, res.V31Verified, res.Errors)
+		}
 	}
 }

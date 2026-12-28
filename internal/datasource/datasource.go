@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Agus Ibrahim
+// SPDX-FileCopyrightText: 2026 Philip Eklöf
 //
 // SPDX-License-Identifier: Apache-2.0
 
-// Package datasource provides a WASM-safe random-access view over APK bytes.
-// It deliberately avoids os.File-specific APIs and works with any io.ReaderAt.
+// Package datasource provides a random-access view over APK bytes.
 package datasource
 
 import (
@@ -50,44 +50,9 @@ func (s *Bytes) Slice(off, length int64) DataSource {
 	return &Bytes{b: s.b, off: s.off + off, n: length}
 }
 
-// FullBytes returns the underlying byte slice for in-memory sources.
-// Returns ErrNotInMemory if the source is not memory-backed (e.g. a Reader-based one).
-func (s *Bytes) FullBytes() []byte { return s.b[s.off : s.off+s.n] }
-
-// ReaderAt wraps any io.ReaderAt with a known size.
-type ReaderAt struct {
-	r   io.ReaderAt
-	off int64
-	n   int64
-}
-
-func NewReaderAt(r io.ReaderAt, size int64) *ReaderAt {
-	return &ReaderAt{r: r, off: 0, n: size}
-}
-
-func (s *ReaderAt) Size() int64 { return s.n }
-
-func (s *ReaderAt) ReadAt(p []byte, off int64) (int, error) {
-	if off < 0 || off > s.n {
-		return 0, fmt.Errorf("datasource: read off=%d out of bounds (size=%d)", off, s.n)
-	}
-	avail := s.n - off
-	read := int64(len(p))
-	if read > avail {
-		read = avail
-	}
-	n, err := s.r.ReadAt(p[:read], s.off+off)
-	if err == nil && read < int64(len(p)) {
-		err = io.EOF
-	}
-	return n, err
-}
-
-func (s *ReaderAt) Slice(off, length int64) DataSource {
-	if off < 0 || length < 0 || off+length > s.n {
-		panic(fmt.Sprintf("datasource: slice out of range off=%d len=%d size=%d", off, length, s.n))
-	}
-	return &ReaderAt{r: s.r, off: s.off + off, n: length}
+// Copy writes the whole of ds to w and returns the number of bytes written.
+func Copy(w io.Writer, ds DataSource) (int64, error) {
+	return io.Copy(w, io.NewSectionReader(ds, 0, ds.Size()))
 }
 
 // ReadAll loads the entire DataSource into a byte slice.

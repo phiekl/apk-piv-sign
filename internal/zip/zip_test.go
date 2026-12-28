@@ -11,7 +11,6 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/flate"
-	"io"
 	"testing"
 
 	"pxy.se/go/apk-piv-sign/internal/datasource"
@@ -129,16 +128,6 @@ func TestReadEntry_Deflate(t *testing.T) {
 	}
 }
 
-func TestSetCDOffset(t *testing.T) {
-	eocd := &EOCD{Bytes: make([]byte, 22)}
-	eocd.SetCDOffset(0xdeadbeef)
-	got := uint32(eocd.Bytes[16]) | uint32(eocd.Bytes[17])<<8 |
-		uint32(eocd.Bytes[18])<<16 | uint32(eocd.Bytes[19])<<24
-	if got != 0xdeadbeef {
-		t.Errorf("offset: got %#x, want 0xdeadbeef", got)
-	}
-}
-
 // Sanity: our flate inflater behaves like compress/flate.
 func TestInflateMatchesStdlib(t *testing.T) {
 	src := []byte("Hello, APK signing!\n")
@@ -153,5 +142,4 @@ func TestInflateMatchesStdlib(t *testing.T) {
 	if !bytes.Equal(got, src) {
 		t.Errorf("mismatch: %q", got)
 	}
-	_ = io.EOF
 }

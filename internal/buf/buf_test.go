@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 Agus Ibrahim
+// SPDX-FileCopyrightText: 2026 Philip Eklöf
 //
 // SPDX-License-Identifier: Apache-2.0
 
@@ -9,15 +10,11 @@ import (
 	"testing"
 )
 
-func TestU32U64(t *testing.T) {
+func TestU32(t *testing.T) {
 	r := New([]byte{0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08})
 	v32, err := r.U32()
 	if err != nil || v32 != 0x04030201 {
 		t.Fatalf("u32: %x %v", v32, err)
-	}
-	v64, err := r.U64()
-	if err != nil || v64 != 0 {
-		// Only 4 bytes left; expect error.
 	}
 	if r.Off != 4 {
 		t.Fatalf("offset advance: %d", r.Off)

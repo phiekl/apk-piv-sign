@@ -72,7 +72,7 @@ func lp(b []byte) []byte {
 func TestV2Verify_OK(t *testing.T) {
 	key, cert := makeKeyCert(t)
 	block := buildV2Block(t, key, cert)
-	res, err := Verify(block, 24, 35)
+	res, err := Verify(block)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestV2Verify_OK(t *testing.T) {
 }
 
 func TestV2Verify_NoSigners(t *testing.T) {
-	if _, err := Verify(lp(nil), 24, 35); err == nil {
+	if _, err := Verify(lp(nil)); err == nil {
 		t.Error("expected error on empty signers")
 	}
 }

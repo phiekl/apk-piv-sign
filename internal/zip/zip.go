@@ -73,14 +73,6 @@ func FindEOCD(ds datasource.DataSource) (*EOCD, error) {
 	return nil, fmt.Errorf("EOCD signature not found")
 }
 
-// SetCDOffset patches the EOCD's central directory offset (used when verifying
-// signed APKs whose signing block was inserted between data and CD; the EOCD's
-// stored CD offset must point past the signing block, but during digest
-// computation we treat the EOCD as if CD started at the signing block's start).
-func (e *EOCD) SetCDOffset(off uint32) {
-	binary.LittleEndian.PutUint32(e.Bytes[16:20], off)
-}
-
 // CDEntry is a parsed Central Directory entry.
 type CDEntry struct {
 	Name              string

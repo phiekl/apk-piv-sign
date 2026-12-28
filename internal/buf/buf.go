@@ -31,15 +31,6 @@ func (r *Reader) U32() (uint32, error) {
 	return v, nil
 }
 
-func (r *Reader) U64() (uint64, error) {
-	if r.Off+8 > len(r.Buf) {
-		return 0, fmt.Errorf("u64 underflow at %d", r.Off)
-	}
-	v := binary.LittleEndian.Uint64(r.Buf[r.Off : r.Off+8])
-	r.Off += 8
-	return v, nil
-}
-
 // LengthPrefixedSlice returns a sub-Reader of length read from a uint32 prefix.
 func (r *Reader) LengthPrefixedSlice() (*Reader, error) {
 	n, err := r.U32()
