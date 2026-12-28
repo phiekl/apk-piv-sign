@@ -1,4 +1,5 @@
 SPDX-FileCopyrightText: 2026 Agus Ibrahim
+SPDX-FileCopyrightText: 2026 Philip Eklöf
 
 SPDX-License-Identifier: Apache-2.0
 
@@ -12,3 +13,7 @@ This product is a clean-room Go port of Android's apksig library
 authored by The Android Open Source Project. The algorithms, on-wire
 formats, and constant tables follow that upstream specification.
 The Java reference implementation is also Apache-2.0 licensed.
+
+apk-piv-sign is a modified version of apksig-go v1.1.0.
+The fork uses YubiKey PIV for signing and omits the file key loaders,
+the WebAssembly bindings and the web demo.

@@ -65,13 +65,19 @@ func Cert(t *testing.T, key crypto.Signer, name string) *x509.Certificate {
 	return cert
 }
 
-// Zip returns a ZIP file with the given files, sorted by name.
+// Zip returns a ZIP file with the given files, sorted by name. Empty files are
+// stored, as compressing tens of thousands of them is slow with the race
+// detector.
 func Zip(t *testing.T, files map[string][]byte) []byte {
 	t.Helper()
 	var buf bytes.Buffer
 	w := zip.NewWriter(&buf)
 	for _, name := range slices.Sorted(maps.Keys(files)) {
-		f, err := w.Create(name)
+		h := &zip.FileHeader{Name: name, Method: zip.Deflate}
+		if len(files[name]) == 0 {
+			h.Method = zip.Store
+		}
+		f, err := w.CreateHeader(h)
 		if err != nil {
 			t.Fatal(err)
 		}
