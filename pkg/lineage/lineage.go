@@ -25,7 +25,6 @@ package lineage
 
 import (
 	"crypto/x509"
-	"encoding/binary"
 	"errors"
 	"fmt"
 
@@ -187,12 +186,3 @@ func (l *Lineage) FlagSet(bit uint32) bool {
 	}
 	return l.Nodes[len(l.Nodes)-1].Flags&bit != 0
 }
-
-func describeSigAlg(id algo.SigID) string {
-	if a, ok := algo.ByID(id); ok {
-		return fmt.Sprintf("%#x", uint32(a.ID))
-	}
-	return fmt.Sprintf("unknown(%#x)", uint32(id))
-}
-
-var _ = binary.LittleEndian

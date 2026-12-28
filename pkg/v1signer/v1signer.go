@@ -169,11 +169,6 @@ var (
 	oidECDSAWithSHA256 = asn1.ObjectIdentifier{1, 2, 840, 10045, 4, 3, 2}
 )
 
-type contentInfo struct {
-	ContentType asn1.ObjectIdentifier
-	Content     asn1.RawValue `asn1:"explicit,optional,tag:0"`
-}
-
 type signedDataASN1 struct {
 	Version          int
 	DigestAlgorithms []asn1.RawValue `asn1:"set"`
