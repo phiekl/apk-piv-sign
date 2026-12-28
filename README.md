@@ -23,36 +23,10 @@ Verified APKs signed by this library are accepted byte-for-byte by Google's
 upstream `apksigner` reference tool. Verification has been cross-validated
 against `apksigner` on 100+ real APKs (`tests/e2e`).
 
-## Quick start
-
-### Library usage
-
-```go
-package main
-
-import (
-    "fmt"
-    "os"
-
-    "github.com/agusibrahim/apksig-go/pkg/apkverifier"
-    "github.com/agusibrahim/apksig-go/pkg/datasource"
-)
-
-func main() {
-    f, _ := os.Open("app.apk")
-    defer f.Close()
-    st, _ := f.Stat()
-    ds := datasource.NewReaderAt(f, st.Size())
-    res, _ := apkverifier.Verify(ds, 24, 35)
-    fmt.Printf("verified=%v v1=%v v2=%v v3=%v\n",
-        res.Verified, res.V1Verified, res.V2Verified, res.V3Verified)
-}
-```
-
 ## Architecture
 
 ```
-pkg/
+internal/
 ├── apkverifier/    # Orchestrator: tries v3.1 → v3 → v2 → v1
 ├── verifier/{v1,v2,v3,v4}/
 ├── apkwriter/      # Streams a re-signed APK
@@ -91,10 +65,10 @@ against Google's reference `apksigner` if it is on `PATH` (skipped otherwise).
 ### Quirks handled
 
 - Certificates with non-standard `PrintableString` characters (`@`, `/`)
-  via a lenient parser in `pkg/x509util`. The original DER is preserved so
+  via a lenient parser in `internal/x509util`. The original DER is preserved so
   digests still match the on-disk certificate byte-for-byte.
 - `MANIFEST.MF` referencing entries missing from the ZIP — strict reject.
-- minSdk-aware verification rules using `pkg/axml` to read
+- minSdk-aware verification rules using `internal/axml` to read
   `minSdkVersion` from the binary `AndroidManifest.xml`.
 
 ### Intentionally not implemented

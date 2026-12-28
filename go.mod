@@ -2,6 +2,6 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-module github.com/agusibrahim/apksig-go
+module pxy.se/go/apk-piv-sign
 
-go 1.23
+go 1.26.0

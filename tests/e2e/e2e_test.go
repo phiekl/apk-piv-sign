@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 Agus Ibrahim
+// SPDX-FileCopyrightText: 2026 Philip Eklöf
 //
 // SPDX-License-Identifier: Apache-2.0
 
@@ -13,8 +14,8 @@ package e2e_test
 import (
 	"archive/zip"
 	"bytes"
-	"crypto/rsa"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"math/big"
@@ -25,13 +26,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/agusibrahim/apksig-go/pkg/algo"
-	"github.com/agusibrahim/apksig-go/pkg/apkverifier"
-	"github.com/agusibrahim/apksig-go/pkg/apkwriter"
-	"github.com/agusibrahim/apksig-go/pkg/datasource"
-	"github.com/agusibrahim/apksig-go/pkg/signer"
-	"github.com/agusibrahim/apksig-go/pkg/v4signer"
-	v4pkg "github.com/agusibrahim/apksig-go/pkg/verifier/v4"
+	"pxy.se/go/apk-piv-sign/internal/algo"
+	"pxy.se/go/apk-piv-sign/internal/apkverifier"
+	"pxy.se/go/apk-piv-sign/internal/apkwriter"
+	"pxy.se/go/apk-piv-sign/internal/datasource"
+	"pxy.se/go/apk-piv-sign/internal/signer"
+	"pxy.se/go/apk-piv-sign/internal/v4signer"
+	v4pkg "pxy.se/go/apk-piv-sign/internal/verifier/v4"
 )
 
 // makeUnsignedAPK builds an in-memory unsigned APK fixture.
