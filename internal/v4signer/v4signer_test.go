@@ -6,65 +6,48 @@
 package v4signer
 
 import (
-	"archive/zip"
 	"bytes"
-	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
-	"crypto/x509/pkix"
-	"math/big"
 	"testing"
-	"time"
 
 	"pxy.se/go/apk-piv-sign/internal/algo"
 	"pxy.se/go/apk-piv-sign/internal/apkwriter"
 	"pxy.se/go/apk-piv-sign/internal/datasource"
 	"pxy.se/go/apk-piv-sign/internal/signer"
+	"pxy.se/go/apk-piv-sign/internal/testutil"
 	v4pkg "pxy.se/go/apk-piv-sign/internal/verifier/v4"
 )
 
-func makeSignedAPKWithV3(t *testing.T) ([]byte, *rsa.PrivateKey, *x509.Certificate) {
+// makeSignedAPK signs an APK with v2 and v3, and also with v3.1 if v31 is set.
+func makeSignedAPK(t *testing.T, v31 bool) ([]byte, *rsa.PrivateKey, *x509.Certificate) {
 	t.Helper()
-	var apkBuf bytes.Buffer
-	w := zip.NewWriter(&apkBuf)
-	for name, c := range map[string][]byte{
-		"AndroidManifest.xml": []byte("<manifest/>"),
-		"classes.dex":         bytes.Repeat([]byte{0x42}, 4096),
-	} {
-		fw, _ := w.Create(name)
-		fw.Write(c)
-	}
-	w.Close()
-
-	key, _ := rsa.GenerateKey(rand.Reader, 2048)
-	tmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(1),
-		Subject:      pkix.Name{CommonName: "v4-test"},
-		NotBefore:    time.Now(),
-		NotAfter:     time.Now().Add(24 * time.Hour),
-	}
-	der, _ := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
-	cert, _ := x509.ParseCertificate(der)
-
+	key := testutil.RSAKey(t)
+	cert := testutil.Cert(t, key, "v4-test")
 	a, _ := algo.ByID(algo.SigRSAPKCS1SHA256)
-	cfg := &signer.SignerConfig{
-		PrivateKey: key, Certs: []*x509.Certificate{cert},
-		Algorithms: []algo.Algorithm{a},
-	}
-	wr := &apkwriter.SignedAPKWriter{
-		Src:      datasource.NewBytes(apkBuf.Bytes()),
-		Signers:  []*signer.SignerConfig{cfg},
+	w := &apkwriter.SignedAPKWriter{
+		Src: datasource.NewBytes(testutil.Zip(t, map[string][]byte{
+			"AndroidManifest.xml": []byte("<manifest/>"),
+			"classes.dex":         bytes.Repeat([]byte{0x42}, 4096),
+		})),
+		Signers: []*signer.SignerConfig{{
+			PrivateKey: key, Certs: []*x509.Certificate{cert},
+			Algorithms: []algo.Algorithm{a},
+		}},
 		V3MinSdk: 28, V3MaxSdk: 0x7fffffff,
 	}
+	if v31 {
+		w.V31MinSdk, w.V31MaxSdk = 33, 0x7fffffff
+	}
 	var out bytes.Buffer
-	if err := wr.Write(&out); err != nil {
+	if err := w.Write(&out); err != nil {
 		t.Fatal(err)
 	}
 	return out.Bytes(), key, cert
 }
 
 func TestV4SignAndVerify(t *testing.T) {
-	apk, key, cert := makeSignedAPKWithV3(t)
+	apk, key, cert := makeSignedAPK(t, false)
 	a, _ := algo.ByID(algo.SigRSAPKCS1SHA256)
 	idsig, err := Sign(datasource.NewBytes(apk), &Config{
 		PrivateKey: key, Cert: cert, Algorithm: a,
@@ -88,7 +71,7 @@ func TestV4SignAndVerify(t *testing.T) {
 }
 
 func TestV4SignTamperedAPK(t *testing.T) {
-	apk, key, cert := makeSignedAPKWithV3(t)
+	apk, key, cert := makeSignedAPK(t, false)
 	a, _ := algo.ByID(algo.SigRSAPKCS1SHA256)
 	idsig, err := Sign(datasource.NewBytes(apk), &Config{
 		PrivateKey: key, Cert: cert, Algorithm: a,
@@ -112,49 +95,8 @@ func TestV4SignTamperedAPK(t *testing.T) {
 	_ = res
 }
 
-func makeSignedAPKWithV3AndV31(t *testing.T) ([]byte, *rsa.PrivateKey, *x509.Certificate) {
-	t.Helper()
-	var apkBuf bytes.Buffer
-	w := zip.NewWriter(&apkBuf)
-	for name, c := range map[string][]byte{
-		"AndroidManifest.xml": []byte("<manifest/>"),
-		"classes.dex":         bytes.Repeat([]byte{0x42}, 4096),
-	} {
-		fw, _ := w.Create(name)
-		fw.Write(c)
-	}
-	w.Close()
-
-	key, _ := rsa.GenerateKey(rand.Reader, 2048)
-	tmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(1),
-		Subject:      pkix.Name{CommonName: "v4-test"},
-		NotBefore:    time.Now(),
-		NotAfter:     time.Now().Add(24 * time.Hour),
-	}
-	der, _ := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
-	cert, _ := x509.ParseCertificate(der)
-
-	a, _ := algo.ByID(algo.SigRSAPKCS1SHA256)
-	cfg := &signer.SignerConfig{
-		PrivateKey: key, Certs: []*x509.Certificate{cert},
-		Algorithms: []algo.Algorithm{a},
-	}
-	wr := &apkwriter.SignedAPKWriter{
-		Src:      datasource.NewBytes(apkBuf.Bytes()),
-		Signers:  []*signer.SignerConfig{cfg},
-		V3MinSdk: 28, V3MaxSdk: 0x7fffffff,
-		V31MinSdk: 33, V31MaxSdk: 0x7fffffff,
-	}
-	var out bytes.Buffer
-	if err := wr.Write(&out); err != nil {
-		t.Fatal(err)
-	}
-	return out.Bytes(), key, cert
-}
-
 func TestV41DualSigner(t *testing.T) {
-	apk, key, cert := makeSignedAPKWithV3AndV31(t)
+	apk, key, cert := makeSignedAPK(t, true)
 	a, _ := algo.ByID(algo.SigRSAPKCS1SHA256)
 
 	idsig, err := Sign(datasource.NewBytes(apk), &Config{
@@ -189,7 +131,7 @@ func TestV41DualSigner(t *testing.T) {
 }
 
 func TestV41SingleSignerBackwardCompat(t *testing.T) {
-	apk, key, cert := makeSignedAPKWithV3(t)
+	apk, key, cert := makeSignedAPK(t, false)
 	a, _ := algo.ByID(algo.SigRSAPKCS1SHA256)
 
 	idsig, err := Sign(datasource.NewBytes(apk), &Config{
@@ -212,22 +154,11 @@ func TestV41SingleSignerBackwardCompat(t *testing.T) {
 
 func TestV4MissingV3Block(t *testing.T) {
 	// Unsigned APK has no v3 block; Sign should fail.
-	var apk bytes.Buffer
-	w := zip.NewWriter(&apk)
-	fw, _ := w.Create("file")
-	fw.Write([]byte("data"))
-	w.Close()
-	key, _ := rsa.GenerateKey(rand.Reader, 2048)
-	tmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(1),
-		Subject:      pkix.Name{CommonName: "test"},
-		NotBefore:    time.Now(),
-		NotAfter:     time.Now().Add(24 * time.Hour),
-	}
-	der, _ := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
-	cert, _ := x509.ParseCertificate(der)
+	apk := testutil.Zip(t, map[string][]byte{"file": []byte("data")})
+	key := testutil.RSAKey(t)
+	cert := testutil.Cert(t, key, "v4-test")
 	a, _ := algo.ByID(algo.SigRSAPKCS1SHA256)
-	if _, err := Sign(datasource.NewBytes(apk.Bytes()), &Config{
+	if _, err := Sign(datasource.NewBytes(apk), &Config{
 		PrivateKey: key, Cert: cert, Algorithm: a,
 	}); err == nil {
 		t.Error("expected error for unsigned APK input")

@@ -6,15 +6,13 @@
 package algo
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/rsa"
 	"testing"
+
+	"pxy.se/go/apk-piv-sign/internal/testutil"
 )
 
 func TestSignVerifyRoundTrip_RSA_PKCS1(t *testing.T) {
-	key, _ := rsa.GenerateKey(rand.Reader, 2048)
+	key := testutil.RSAKey(t)
 	a, _ := ByID(SigRSAPKCS1SHA256)
 	msg := []byte("payload")
 	sig, err := a.Sign(key, msg)
@@ -27,7 +25,7 @@ func TestSignVerifyRoundTrip_RSA_PKCS1(t *testing.T) {
 }
 
 func TestSignVerifyRoundTrip_RSA_PSS(t *testing.T) {
-	key, _ := rsa.GenerateKey(rand.Reader, 2048)
+	key := testutil.RSAKey(t)
 	a, _ := ByID(SigRSAPSSSHA256)
 	msg := []byte("hello world")
 	sig, err := a.Sign(key, msg)
@@ -40,7 +38,7 @@ func TestSignVerifyRoundTrip_RSA_PSS(t *testing.T) {
 }
 
 func TestSignVerifyRoundTrip_ECDSA(t *testing.T) {
-	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key := testutil.ECKey(t)
 	a, _ := ByID(SigECDSASHA256)
 	msg := []byte("ecdsa-payload")
 	sig, err := a.Sign(key, msg)
@@ -53,9 +51,12 @@ func TestSignVerifyRoundTrip_ECDSA(t *testing.T) {
 }
 
 func TestVerifyRejectsTamperedSignature(t *testing.T) {
-	key, _ := rsa.GenerateKey(rand.Reader, 2048)
+	key := testutil.RSAKey(t)
 	a, _ := ByID(SigRSAPKCS1SHA256)
-	sig, _ := a.Sign(key, []byte("orig"))
+	sig, err := a.Sign(key, []byte("orig"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	sig[0] ^= 0xff
 	if err := a.Verify(&key.PublicKey, []byte("orig"), sig); err == nil {
 		t.Error("expected verify failure on tampered signature")
@@ -63,20 +64,23 @@ func TestVerifyRejectsTamperedSignature(t *testing.T) {
 }
 
 func TestVerifyRejectsTamperedMessage(t *testing.T) {
-	key, _ := rsa.GenerateKey(rand.Reader, 2048)
+	key := testutil.RSAKey(t)
 	a, _ := ByID(SigRSAPKCS1SHA256)
-	sig, _ := a.Sign(key, []byte("orig"))
+	sig, err := a.Sign(key, []byte("orig"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := a.Verify(&key.PublicKey, []byte("modified"), sig); err == nil {
 		t.Error("expected verify failure on modified message")
 	}
 }
 
 func TestPickAlgorithm(t *testing.T) {
-	rsaKey, _ := rsa.GenerateKey(rand.Reader, 2048)
+	rsaKey := testutil.RSAKey(t)
 	if a, err := PickAlgorithm(rsaKey); err != nil || a.ID != SigRSAPKCS1SHA256 {
 		t.Errorf("RSA pick: alg=%#x err=%v", a.ID, err)
 	}
-	ecKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	ecKey := testutil.ECKey(t)
 	if a, err := PickAlgorithm(ecKey); err != nil || a.ID != SigECDSASHA256 {
 		t.Errorf("ECDSA pick: alg=%#x err=%v", a.ID, err)
 	}

@@ -1,18 +1,18 @@
 // SPDX-FileCopyrightText: 2026 Agus Ibrahim
+// SPDX-FileCopyrightText: 2026 Philip Eklöf
 //
 // SPDX-License-Identifier: Apache-2.0
 
 package pkcs7
 
 import (
-	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/asn1"
 	"math/big"
 	"testing"
-	"time"
+
+	"pxy.se/go/apk-piv-sign/internal/testutil"
 )
 
 // buildPKCS7 produces a synthetic PKCS#7 SignedData blob containing one
@@ -101,15 +101,8 @@ func buildPKCS7(t *testing.T, key *rsa.PrivateKey, cert *x509.Certificate, sig [
 }
 
 func TestPKCS7Parse(t *testing.T) {
-	key, _ := rsa.GenerateKey(rand.Reader, 2048)
-	tmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(42),
-		Subject:      pkix.Name{CommonName: "test-signer"},
-		NotBefore:    time.Now(),
-		NotAfter:     time.Now().Add(24 * time.Hour),
-	}
-	der, _ := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
-	cert, _ := x509.ParseCertificate(der)
+	key := testutil.RSAKey(t)
+	cert := testutil.Cert(t, key, "test-signer")
 	blob := buildPKCS7(t, key, cert, []byte("fake-sig"))
 
 	sd, err := Parse(blob)
@@ -119,7 +112,7 @@ func TestPKCS7Parse(t *testing.T) {
 	if len(sd.Certificates) != 1 {
 		t.Fatalf("certs: %d", len(sd.Certificates))
 	}
-	if sd.Certificates[0].SerialNumber.Cmp(big.NewInt(42)) != 0 {
+	if sd.Certificates[0].SerialNumber.Cmp(cert.SerialNumber) != 0 {
 		t.Errorf("serial: %s", sd.Certificates[0].SerialNumber)
 	}
 	if len(sd.SignerInfos) != 1 {
@@ -143,7 +136,10 @@ func TestPKCS7ParseRejectsNonSignedData(t *testing.T) {
 		Content     asn1.RawValue `asn1:"explicit,optional,tag:0"`
 	}
 	oidData := asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 7, 1}
-	full, _ := asn1.Marshal(contentInfo{ContentType: oidData})
+	full, err := asn1.Marshal(contentInfo{ContentType: oidData})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := Parse(full); err == nil {
 		t.Error("expected error for non-SignedData ContentInfo")
 	}

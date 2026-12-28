@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 Agus Ibrahim
+// SPDX-FileCopyrightText: 2026 Philip Eklöf
 //
 // SPDX-License-Identifier: Apache-2.0
 
@@ -6,33 +7,18 @@ package x509util
 
 import (
 	"bytes"
-	"crypto/rand"
-	"crypto/rsa"
 	"crypto/x509"
-	"crypto/x509/pkix"
-	"math/big"
 	"testing"
-	"time"
+
+	"pxy.se/go/apk-piv-sign/internal/testutil"
 )
 
-// makeCertWithCN creates a cert with a UTF8String CN containing forbidden
-// PrintableString chars (e.g. "@"). Then transforms it back into a
-// PrintableString-tagged cert to provoke Go's strict parser.
+// makeStrictlyInvalidCert returns a certificate whose common name is tagged as
+// a PrintableString but has characters that aren't allowed in one, such as "@".
+// Go's strict parser rejects it.
 func makeStrictlyInvalidCert(t *testing.T) []byte {
 	t.Helper()
-	key, _ := rsa.GenerateKey(rand.Reader, 2048)
-	tmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(1),
-		Subject: pkix.Name{
-			CommonName: "AndroidTeam/emailAddress=mobile@huawei.com",
-		},
-		NotBefore: time.Now(),
-		NotAfter:  time.Now().Add(24 * time.Hour),
-	}
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
-	if err != nil {
-		t.Fatal(err)
-	}
+	der := bytes.Clone(testutil.Cert(t, testutil.RSAKey(t), "AndroidTeam/emailAddress=mobile@huawei.com").Raw)
 	// Replace UTF8String tag (0x0c) of the CN with PrintableString tag (0x13)
 	// so Go's strict parser will reject it.
 	for i := 0; i < len(der)-3; i++ {
@@ -50,7 +36,7 @@ func TestParseCertificate_Lenient(t *testing.T) {
 	der := makeStrictlyInvalidCert(t)
 	// Strict parser should fail.
 	if _, err := x509.ParseCertificate(der); err == nil {
-		t.Skip("test cert is not actually invalid for strict parser; skipping")
+		t.Fatal("the strict parser accepts the test certificate")
 	}
 	// Lenient parser must accept it.
 	c, err := ParseCertificate(der)
@@ -67,15 +53,7 @@ func TestParseCertificate_Lenient(t *testing.T) {
 }
 
 func TestParseCertificate_Valid(t *testing.T) {
-	key, _ := rsa.GenerateKey(rand.Reader, 2048)
-	tmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(1),
-		Subject:      pkix.Name{CommonName: "ok"},
-		NotBefore:    time.Now(),
-		NotAfter:     time.Now().Add(24 * time.Hour),
-	}
-	der, _ := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
-	c, err := ParseCertificate(der)
+	c, err := ParseCertificate(testutil.Cert(t, testutil.RSAKey(t), "ok").Raw)
 	if err != nil {
 		t.Fatal(err)
 	}

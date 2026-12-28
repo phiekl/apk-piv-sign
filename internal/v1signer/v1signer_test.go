@@ -8,89 +8,23 @@ package v1signer
 import (
 	"archive/zip"
 	"bytes"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/rsa"
 	"crypto/x509"
-	"crypto/x509/pkix"
 	"io"
-	"math/big"
 	"testing"
-	"time"
 
 	"pxy.se/go/apk-piv-sign/internal/datasource"
+	"pxy.se/go/apk-piv-sign/internal/testutil"
 	v1pkg "pxy.se/go/apk-piv-sign/internal/verifier/v1"
 	zippkg "pxy.se/go/apk-piv-sign/internal/zip"
 )
 
 func makeTestAPK(t *testing.T) []byte {
 	t.Helper()
-	var buf bytes.Buffer
-	w := zip.NewWriter(&buf)
-	for name, content := range map[string][]byte{
+	return testutil.Zip(t, map[string][]byte{
 		"AndroidManifest.xml":    []byte("<manifest/>"),
 		"classes.dex":            bytes.Repeat([]byte{0x42}, 4096),
 		"res/values/strings.xml": []byte("<resources><string name=\"app_name\">Test</string></resources>"),
-	} {
-		fw, err := w.Create(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := fw.Write(content); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
-}
-
-func makeRSACreds(t *testing.T) (*rsa.PrivateKey, *x509.Certificate) {
-	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(1),
-		Subject:      pkix.Name{CommonName: "v1-test"},
-		NotBefore:    time.Now(),
-		NotAfter:     time.Now().Add(24 * time.Hour),
-	}
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cert, err := x509.ParseCertificate(der)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return key, cert
-}
-
-func makeECDSACreds(t *testing.T) (*ecdsa.PrivateKey, *x509.Certificate) {
-	t.Helper()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(1),
-		Subject:      pkix.Name{CommonName: "v1-test-ec"},
-		NotBefore:    time.Now(),
-		NotAfter:     time.Now().Add(24 * time.Hour),
-	}
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cert, err := x509.ParseCertificate(der)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return key, cert
+	})
 }
 
 func testV1RoundTrip(t *testing.T, priv interface{}, cert *x509.Certificate) {
@@ -173,13 +107,13 @@ func testV1RoundTrip(t *testing.T, priv interface{}, cert *x509.Certificate) {
 }
 
 func TestV1SignRSA(t *testing.T) {
-	key, cert := makeRSACreds(t)
-	testV1RoundTrip(t, key, cert)
+	key := testutil.RSAKey(t)
+	testV1RoundTrip(t, key, testutil.Cert(t, key, "v1-test"))
 }
 
 func TestV1SignECDSA(t *testing.T) {
-	key, cert := makeECDSACreds(t)
-	testV1RoundTrip(t, key, cert)
+	key := testutil.ECKey(t)
+	testV1RoundTrip(t, key, testutil.Cert(t, key, "v1-test"))
 }
 
 func TestV1ManifestFormat(t *testing.T) {
@@ -194,15 +128,8 @@ func TestV1ManifestFormat(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	key, _ := rsa.GenerateKey(rand.Reader, 2048)
-	tmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(1),
-		Subject:      pkix.Name{CommonName: "test"},
-		NotBefore:    time.Now(),
-		NotAfter:     time.Now().Add(time.Hour),
-	}
-	der, _ := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
-	cert, _ := x509.ParseCertificate(der)
+	key := testutil.RSAKey(t)
+	cert := testutil.Cert(t, key, "v1-test")
 
 	out, err := Sign(ds, entries, &SignerConfig{PrivateKey: key, Cert: cert})
 	if err != nil {

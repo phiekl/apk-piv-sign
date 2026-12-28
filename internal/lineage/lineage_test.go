@@ -6,48 +6,22 @@
 package lineage
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/binary"
-	"math/big"
+	"strings"
 	"testing"
-	"time"
 
 	"pxy.se/go/apk-piv-sign/internal/algo"
+	"pxy.se/go/apk-piv-sign/internal/testutil"
 )
-
-// makeCert produces a self-signed certificate using the given key.
-func makeCert(t *testing.T, key *ecdsa.PrivateKey, cn string) *x509.Certificate {
-	t.Helper()
-	tmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(time.Now().UnixNano()),
-		Subject:      pkix.Name{CommonName: cn},
-		NotBefore:    time.Now().Add(-time.Hour),
-		NotAfter:     time.Now().Add(24 * time.Hour),
-		KeyUsage:     x509.KeyUsageDigitalSignature,
-	}
-	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c, err := x509.ParseCertificate(der)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return c
-}
 
 // buildLineage builds a synthetic 2-node lineage (cert A → cert B) using ECDSA
 // SHA-256 throughout. We use this to test the decoder end-to-end.
 func buildLineage(t *testing.T) []byte {
 	t.Helper()
-	keyA, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	keyB, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	certA := makeCert(t, keyA, "A")
-	certB := makeCert(t, keyB, "B")
+	keyA := testutil.ECKey(t)
+	keyB := testutil.ECKey(t)
+	certA := testutil.Cert(t, keyA, "A")
+	certB := testutil.Cert(t, keyB, "B")
 
 	algECDSA, _ := algo.ByID(algo.SigECDSASHA256)
 
@@ -134,14 +108,9 @@ func TestLineageDecodeWithMagic(t *testing.T) {
 
 func TestLineageRejectsTampering(t *testing.T) {
 	payload := buildLineage(t)
-	// Flip a byte inside the second node's signed-data → rotation sig fails.
-	for i := range payload {
-		if payload[i] != 0 {
-			payload[i] ^= 0xff
-			break
-		}
-	}
-	if _, err := DecodeRaw(payload); err == nil {
-		t.Fatal("expected verification failure after tampering")
+	// The payload ends with the signature of the second node.
+	payload[len(payload)-1] ^= 0xff
+	if _, err := DecodeRaw(payload); err == nil || !strings.Contains(err.Error(), "rotation signature") {
+		t.Fatalf("expected an invalid rotation signature, got %v", err)
 	}
 }

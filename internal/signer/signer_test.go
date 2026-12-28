@@ -6,47 +6,16 @@
 package signer
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/rsa"
 	"crypto/x509"
-	"crypto/x509/pkix"
-	"math/big"
 	"testing"
-	"time"
 
 	"pxy.se/go/apk-piv-sign/internal/algo"
+	"pxy.se/go/apk-piv-sign/internal/testutil"
 )
 
-// makeCert returns a self-signed cert for a given private key.
-func makeCert(t *testing.T, key any) *x509.Certificate {
-	t.Helper()
-	tmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(time.Now().UnixNano()),
-		Subject:      pkix.Name{CommonName: "Test"},
-		NotBefore:    time.Now().Add(-time.Hour),
-		NotAfter:     time.Now().Add(24 * time.Hour),
-		KeyUsage:     x509.KeyUsageDigitalSignature,
-	}
-	var der []byte
-	var err error
-	switch k := key.(type) {
-	case *rsa.PrivateKey:
-		der, err = x509.CreateCertificate(rand.Reader, tmpl, tmpl, &k.PublicKey, k)
-	case *ecdsa.PrivateKey:
-		der, err = x509.CreateCertificate(rand.Reader, tmpl, tmpl, &k.PublicKey, k)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	c, _ := x509.ParseCertificate(der)
-	return c
-}
-
 func TestSignerPayloadV2_RSA(t *testing.T) {
-	key, _ := rsa.GenerateKey(rand.Reader, 2048)
-	cert := makeCert(t, key)
+	key := testutil.RSAKey(t)
+	cert := testutil.Cert(t, key, "test")
 	a, _ := algo.ByID(algo.SigRSAPKCS1SHA256)
 	cfg := &SignerConfig{
 		PrivateKey: key,
@@ -66,8 +35,8 @@ func TestSignerPayloadV2_RSA(t *testing.T) {
 }
 
 func TestSignerPayloadV3_ECDSA(t *testing.T) {
-	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	cert := makeCert(t, key)
+	key := testutil.ECKey(t)
+	cert := testutil.Cert(t, key, "test")
 	a, _ := algo.ByID(algo.SigECDSASHA256)
 	cfg := &SignerConfig{
 		PrivateKey: key,
@@ -100,8 +69,8 @@ func TestAssembleSigningBlock_AlignsTo4096(t *testing.T) {
 }
 
 func TestSignerMissingDigest(t *testing.T) {
-	key, _ := rsa.GenerateKey(rand.Reader, 2048)
-	cert := makeCert(t, key)
+	key := testutil.RSAKey(t)
+	cert := testutil.Cert(t, key, "test")
 	a, _ := algo.ByID(algo.SigRSAPSSSHA512) // requires SHA-512 chunked digest
 	cfg := &SignerConfig{
 		PrivateKey: key, Certs: []*x509.Certificate{cert},

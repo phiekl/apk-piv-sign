@@ -6,30 +6,19 @@
 package v2
 
 import (
-	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/binary"
-	"math/big"
 	"testing"
-	"time"
 
 	"pxy.se/go/apk-piv-sign/internal/algo"
+	"pxy.se/go/apk-piv-sign/internal/testutil"
 )
 
 func makeKeyCert(t *testing.T) (*rsa.PrivateKey, *x509.Certificate) {
 	t.Helper()
-	k, _ := rsa.GenerateKey(rand.Reader, 2048)
-	tmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(1),
-		Subject:      pkix.Name{CommonName: "v2"},
-		NotBefore:    time.Now(),
-		NotAfter:     time.Now().Add(24 * time.Hour),
-	}
-	der, _ := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &k.PublicKey, k)
-	c, _ := x509.ParseCertificate(der)
-	return k, c
+	key := testutil.RSAKey(t)
+	return key, testutil.Cert(t, key, "v2-test")
 }
 
 func buildV2Block(t *testing.T, key *rsa.PrivateKey, cert *x509.Certificate) []byte {
@@ -41,8 +30,14 @@ func buildV2Block(t *testing.T, key *rsa.PrivateKey, cert *x509.Certificate) []b
 	signedData = append(signedData, lp(lp(cert.Raw))...)
 	signedData = append(signedData, lp(nil)...) // empty attrs
 
-	pubKey, _ := x509.MarshalPKIXPublicKey(cert.PublicKey)
-	sig, _ := a.Sign(key, signedData)
+	pubKey, err := x509.MarshalPKIXPublicKey(cert.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sig, err := a.Sign(key, signedData)
+	if err != nil {
+		t.Fatal(err)
+	}
 	// signatures slice: each entry is LP(algID || LP(sig)).
 	sigEntry := append(u32(uint32(a.ID)), lp(sig)...)
 	signatures := lp(lp(sigEntry))

@@ -7,30 +7,19 @@ package v3
 
 import (
 	"bytes"
-	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
-	"crypto/x509/pkix"
 	"encoding/binary"
-	"math/big"
 	"testing"
-	"time"
 
 	"pxy.se/go/apk-piv-sign/internal/algo"
+	"pxy.se/go/apk-piv-sign/internal/testutil"
 )
 
 func makeKeyCert(t *testing.T) (*rsa.PrivateKey, *x509.Certificate) {
 	t.Helper()
-	k, _ := rsa.GenerateKey(rand.Reader, 2048)
-	tmpl := &x509.Certificate{
-		SerialNumber: big.NewInt(1),
-		Subject:      pkix.Name{CommonName: "v3-test"},
-		NotBefore:    time.Now(),
-		NotAfter:     time.Now().Add(24 * time.Hour),
-	}
-	der, _ := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &k.PublicKey, k)
-	c, _ := x509.ParseCertificate(der)
-	return k, c
+	key := testutil.RSAKey(t)
+	return key, testutil.Cert(t, key, "v3-test")
 }
 
 // buildV3Block creates a minimal v3 block with one signer.
@@ -49,7 +38,10 @@ func buildV3Block(t *testing.T, key *rsa.PrivateKey, cert *x509.Certificate, min
 	signedData = append(signedData, uint32LE(uint32(maxSdk))...)
 	signedData = append(signedData, lp(nil)...) // empty attrs
 
-	pubKey, _ := x509.MarshalPKIXPublicKey(cert.PublicKey)
+	pubKey, err := x509.MarshalPKIXPublicKey(cert.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
 	sig, err := a.Sign(key, signedData)
 	if err != nil {
 		t.Fatal(err)
@@ -104,7 +96,10 @@ func TestV3Verify_TamperedSig(t *testing.T) {
 	block := buildV3Block(t, key, cert, 28, 0x7fffffff)
 	// Flip a byte deep inside (signature payload).
 	block[len(block)-100] ^= 0xff
-	res, _ := Verify(block)
+	res, err := Verify(block)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if res.Verified {
 		t.Error("expected verification failure on tampered signature")
 	}

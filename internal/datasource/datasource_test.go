@@ -31,7 +31,10 @@ func TestBytesSlice(t *testing.T) {
 	if s.Size() != 5 {
 		t.Errorf("slice size: %d", s.Size())
 	}
-	got, _ := ReadAll(s)
+	got, err := ReadAll(s)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if string(got) != "cdefg" {
 		t.Errorf("slice content: %q", got)
 	}

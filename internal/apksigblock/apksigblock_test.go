@@ -96,7 +96,10 @@ func TestFindRejectsMissingMagic(t *testing.T) {
 	binary.LittleEndian.PutUint32(eocd[16:20], uint32(len(apk)))
 	apk = append(apk, eocd...)
 	ds := datasource.NewBytes(apk)
-	e, _ := zippkg.FindEOCD(ds)
+	e, err := zippkg.FindEOCD(ds)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := Find(ds, e); err == nil {
 		t.Error("expected error when magic absent")
 	}

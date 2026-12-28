@@ -12,31 +12,11 @@ import (
 	"testing"
 
 	"pxy.se/go/apk-piv-sign/internal/datasource"
+	"pxy.se/go/apk-piv-sign/internal/testutil"
 )
 
-// makeTestZip builds an in-memory ZIP archive with a single deflate-compressed
-// entry. Returns the ZIP bytes plus the entry's expected uncompressed content.
-func makeTestZip(t *testing.T, entries map[string][]byte) []byte {
-	t.Helper()
-	var buf bytes.Buffer
-	w := zip.NewWriter(&buf)
-	for name, data := range entries {
-		fw, err := w.Create(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := fw.Write(data); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := w.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
-}
-
 func TestFindEOCDOnEmptyArchive(t *testing.T) {
-	z := makeTestZip(t, map[string][]byte{})
+	z := testutil.Zip(t, map[string][]byte{})
 	ds := datasource.NewBytes(z)
 	eocd, err := FindEOCD(ds)
 	if err != nil {
@@ -49,7 +29,7 @@ func TestFindEOCDOnEmptyArchive(t *testing.T) {
 
 func TestFindEOCDWithComment(t *testing.T) {
 	// archive/zip doesn't expose comment writer; build manually.
-	z := makeTestZip(t, map[string][]byte{"hello.txt": []byte("hello")})
+	z := testutil.Zip(t, map[string][]byte{"hello.txt": []byte("hello")})
 	// Append a 5-byte comment to the archive's EOCD by patching the comment
 	// length and tacking bytes on the end.
 	z[len(z)-2] = 0x05
@@ -65,12 +45,9 @@ func TestFindEOCDWithComment(t *testing.T) {
 	}
 }
 
-func TestParseCD_RoundTrip(t *testing.T) {
-	z := makeTestZip(t, map[string][]byte{
-		"AndroidManifest.xml": []byte("<manifest/>"),
-		"classes.dex":         bytes.Repeat([]byte{0x42}, 4096),
-	})
-	ds := datasource.NewBytes(z)
+// parseCD returns the entries of the ZIP file in ds.
+func parseCD(t *testing.T, ds datasource.DataSource) []CDEntry {
+	t.Helper()
 	eocd, err := FindEOCD(ds)
 	if err != nil {
 		t.Fatal(err)
@@ -79,6 +56,15 @@ func TestParseCD_RoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return entries
+}
+
+func TestParseCD_RoundTrip(t *testing.T) {
+	z := testutil.Zip(t, map[string][]byte{
+		"AndroidManifest.xml": []byte("<manifest/>"),
+		"classes.dex":         bytes.Repeat([]byte{0x42}, 4096),
+	})
+	entries := parseCD(t, datasource.NewBytes(z))
 	if len(entries) != 2 {
 		t.Fatalf("entries: got %d, want 2", len(entries))
 	}
@@ -96,13 +82,19 @@ func TestReadEntry_Stored(t *testing.T) {
 	var buf bytes.Buffer
 	w := zip.NewWriter(&buf)
 	hdr := &zip.FileHeader{Name: "stored", Method: zip.Store}
-	fw, _ := w.CreateHeader(hdr)
+	fw, err := w.CreateHeader(hdr)
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := []byte("uncompressed payload")
-	fw.Write(want)
-	w.Close()
+	if _, err := fw.Write(want); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
 	ds := datasource.NewBytes(buf.Bytes())
-	eocd, _ := FindEOCD(ds)
-	entries, _ := ParseCD(ds, eocd)
+	entries := parseCD(t, ds)
 	got, err := ReadEntry(ds, &entries[0])
 	if err != nil {
 		t.Fatal(err)
@@ -113,10 +105,9 @@ func TestReadEntry_Stored(t *testing.T) {
 }
 
 func TestReadEntry_Deflate(t *testing.T) {
-	z := makeTestZip(t, map[string][]byte{"f.txt": bytes.Repeat([]byte("ab"), 100)})
+	z := testutil.Zip(t, map[string][]byte{"f.txt": bytes.Repeat([]byte("ab"), 100)})
 	ds := datasource.NewBytes(z)
-	eocd, _ := FindEOCD(ds)
-	entries, _ := ParseCD(ds, eocd)
+	entries := parseCD(t, ds)
 	got, err := ReadEntry(ds, &entries[0])
 	if err != nil {
 		t.Fatal(err)
@@ -130,9 +121,16 @@ func TestReadEntry_Deflate(t *testing.T) {
 func TestInflateMatchesStdlib(t *testing.T) {
 	src := []byte("Hello, APK signing!\n")
 	var raw bytes.Buffer
-	fw, _ := flate.NewWriter(&raw, flate.DefaultCompression)
-	fw.Write(src)
-	fw.Close()
+	fw, err := flate.NewWriter(&raw, flate.DefaultCompression)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fw.Write(src); err != nil {
+		t.Fatal(err)
+	}
+	if err := fw.Close(); err != nil {
+		t.Fatal(err)
+	}
 	got, err := inflate(raw.Bytes(), len(src))
 	if err != nil {
 		t.Fatal(err)
