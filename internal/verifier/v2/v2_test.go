@@ -3,8 +3,6 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-// Package v2 tests synthesise a minimal v2 block to exercise the verifier
-// independent of the rest of the apksig pipeline.
 package v2
 
 import (

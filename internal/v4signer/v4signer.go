@@ -9,7 +9,7 @@
 // kernel (fs-verity) verify pages on demand at install time. Steps:
 //
 //  1. Locate the APK's v3 (or v2) signing block; pull out the content digest
-//     for the verity-supporting algorithm of the v3 signer.
+//     for the configured algorithm.
 //  2. Build a verity Merkle tree over the entire APK file (4 KiB pages,
 //     SHA-256, configurable salt). The root hash + salt go into HashingInfo.
 //  3. Build SigningInfo: apkDigest (matches the v3 content digest), signer
@@ -44,12 +44,12 @@ const (
 type Config struct {
 	PrivateKey crypto.PrivateKey
 	Cert       *x509.Certificate
-	// Algorithm to use; must be a verity-capable algorithm (sig alg id
-	// 0x0421/0x0423/0x0425) or a plain SHA-256-based one whose content digest
-	// the corresponding v3 block embeds.
+	// Algorithm must be one that the v3 or v2 block has, and Sign takes the
+	// content digest of it. Android expects SHA-512, verity or SHA-256, in that
+	// order, and rejects the result if the block has a preferred one.
 	Algorithm algo.Algorithm
-	// Optional 32-byte salt; nil/empty means no salt (matches default of
-	// recent apksigner).
+	// Optional salt of 8 or 32 bytes. Without one the hashes are not salted, as
+	// with apksigner.
 	Salt []byte
 	// Optional override of additionalData (free-form, signed). Default empty.
 	AdditionalData []byte

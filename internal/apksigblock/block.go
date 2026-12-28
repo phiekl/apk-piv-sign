@@ -5,7 +5,7 @@
 
 // Package apksigblock locates and parses the APK Signing Block, the
 // container that holds v2/v3/v3.1 signature schemes and other ID-value
-// pairs (e.g. source stamp, lineage). Layout per Android docs:
+// pairs (e.g. source stamp, padding). Layout per Android docs:
 //
 //	size of block (uint64 LE)
 //	{ uint64 LE pair-size, uint32 LE id, value[pair-size-4] }*

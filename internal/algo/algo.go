@@ -33,6 +33,7 @@ const (
 	VerityChunkedSHA256
 )
 
+// Hash returns a new hash for the digest, or nil if the digest is unknown.
 func (c ContentDigest) Hash() hash.Hash {
 	switch c {
 	case ChunkedSHA256, VerityChunkedSHA256:
@@ -43,6 +44,7 @@ func (c ContentDigest) Hash() hash.Hash {
 	return nil
 }
 
+// Size returns the length of the digest in bytes, or 0 if it is unknown.
 func (c ContentDigest) Size() int {
 	switch c {
 	case ChunkedSHA256, VerityChunkedSHA256:

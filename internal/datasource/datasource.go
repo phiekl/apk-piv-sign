@@ -26,10 +26,13 @@ type Bytes struct {
 	n   int64
 }
 
+// NewBytes returns a DataSource of b, which it does not copy.
 func NewBytes(b []byte) *Bytes { return &Bytes{b: b, off: 0, n: int64(len(b))} }
 
+// Size returns the number of bytes in the view.
 func (s *Bytes) Size() int64 { return s.n }
 
+// ReadAt implements io.ReaderAt with offsets from the start of the view.
 func (s *Bytes) ReadAt(p []byte, off int64) (int, error) {
 	if off < 0 || off > s.n {
 		return 0, fmt.Errorf("datasource: read off=%d out of bounds (size=%d)", off, s.n)
@@ -43,6 +46,7 @@ func (s *Bytes) ReadAt(p []byte, off int64) (int, error) {
 	return n, nil
 }
 
+// Slice returns a view of part of s. It panics if the range is out of bounds.
 func (s *Bytes) Slice(off, length int64) DataSource {
 	if off < 0 || length < 0 || off+length > s.n {
 		panic(fmt.Sprintf("datasource: slice out of range off=%d len=%d size=%d", off, length, s.n))

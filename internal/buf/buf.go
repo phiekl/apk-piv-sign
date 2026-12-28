@@ -1,4 +1,5 @@
 // SPDX-FileCopyrightText: 2026 Agus Ibrahim
+// SPDX-FileCopyrightText: 2026 Philip Eklöf
 //
 // SPDX-License-Identifier: Apache-2.0
 
@@ -18,10 +19,13 @@ type Reader struct {
 	Off int
 }
 
+// New returns a Reader at the start of b.
 func New(b []byte) *Reader { return &Reader{Buf: b} }
 
+// Remaining returns the number of bytes that are left to read.
 func (r *Reader) Remaining() int { return len(r.Buf) - r.Off }
 
+// U32 reads a little-endian uint32.
 func (r *Reader) U32() (uint32, error) {
 	if r.Off+4 > len(r.Buf) {
 		return 0, fmt.Errorf("u32 underflow at %d", r.Off)

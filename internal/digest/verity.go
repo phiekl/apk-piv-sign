@@ -3,9 +3,6 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-// Package digest verity helpers. APK verity uses 4 KiB pages, an 8-byte
-// zero salt prepended to each digest input, and emits the per-algo digest
-// as rootHash (32 bytes) || totalSize (8 bytes LE).
 package digest
 
 import (
@@ -15,6 +12,8 @@ import (
 	"pxy.se/go/apk-piv-sign/internal/datasource"
 )
 
+// The verity digest of an APK uses 4 KiB pages, an 8-byte zero salt prepended to
+// each digest input, and is rootHash (32 bytes) || totalSize (8 bytes LE).
 const verityChunk = 4096
 
 var veritySalt = make([]byte, 8) // 8 zero bytes per apksig

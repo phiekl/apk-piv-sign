@@ -9,7 +9,7 @@
 //   - Each signer carries minSdkVersion / maxSdkVersion (u32 LE) twice:
 //     once in the signer header, once in signed-data (must match).
 //   - additional-attributes may include the SigningCertificateLineage
-//     (attribute id 0x3ba06f8c) which we surface as raw bytes.
+//     (attribute id 0x3ba06f8c), which is returned decoded and as raw bytes.
 //
 // Layout:
 //
@@ -30,8 +30,10 @@ import (
 	"pxy.se/go/apk-piv-sign/internal/x509util"
 )
 
+// AttrIDProofOfRotation is the ID of the attribute that holds the lineage.
 const AttrIDProofOfRotation uint32 = 0x3ba06f8c
 
+// Result is the outcome of v3 verification.
 type Result struct {
 	Verified               bool
 	Signers                []SignerResult
@@ -40,6 +42,7 @@ type Result struct {
 	AlgorithmDigests       map[algo.ContentDigest][]byte
 }
 
+// SignerResult is the outcome for one signer.
 type SignerResult struct {
 	Index              int
 	Verified           bool
@@ -54,6 +57,7 @@ type SignerResult struct {
 	Lineage            *lineage.Lineage
 }
 
+// Attribute is an additional attribute from the signed data of a signer.
 type Attribute struct {
 	ID    uint32
 	Value []byte

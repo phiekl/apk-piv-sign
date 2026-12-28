@@ -3,8 +3,6 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-// Package zip tests cover EOCD discovery, central-directory parsing, and
-// entry inflation against synthetic and real APK fixtures.
 package zip
 
 import (

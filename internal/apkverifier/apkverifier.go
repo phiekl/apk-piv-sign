@@ -3,15 +3,15 @@
 //
 // SPDX-License-Identifier: Apache-2.0
 
-// Package apkverifier orchestrates v1/v2/v3 signature verification for an APK.
+// Package apkverifier verifies the v1, v2, v3 and v3.1 signatures of an APK.
+// Only the tests use it and the packages in internal/verifier. The command
+// checks each signature against the public key when it signs, and doesn't
+// verify the finished APK.
 //
-// Strategy:
-//  1. Load EOCD, central directory, signing block.
-//  2. Try v3.1 → v3 → v2 in order. The highest available scheme is the
-//     authoritative one for the verification result on modern Android.
-//  3. Recompute the chunked content digest for each algorithm claimed by the
-//     verified scheme(s) and compare against the per-signer digests.
-//  4. If only v1 is present, fall back to JAR signing verification.
+// Every scheme that the APK has is checked and has its own result:
+//  1. Verify the signatures in the v3.1, v3 and v2 blocks.
+//  2. Recompute the content digests that these sign and compare them.
+//  3. Verify the v1 signature, which is separate from the signing block.
 package apkverifier
 
 import (
@@ -30,7 +30,9 @@ import (
 	zippkg "pxy.se/go/apk-piv-sign/internal/zip"
 )
 
-// Result summarises verification across schemes.
+// Result has the outcome for each scheme. Verified is true when at least one of
+// them is valid, even if another one isn't, but not when the APK supports
+// platforms before Android 7 and has no valid v1 signature.
 type Result struct {
 	Verified    bool
 	V1Verified  bool
@@ -61,7 +63,7 @@ func Verify(ds datasource.DataSource) (*Result, error) {
 	}
 	block, err := apksigblock.Find(ds, eocd)
 	if err != nil {
-		// No signing block; v1-only path.
+		// The APK can still have a v1 signature.
 		res.Warnings = append(res.Warnings, "no APK Signing Block: "+err.Error())
 	}
 	beforeBlock := datasource.DataSource(nil)
@@ -129,7 +131,7 @@ func Verify(ds datasource.DataSource) (*Result, error) {
 
 	res.Verified = res.V31Verified || res.V3Verified || res.V2Verified
 
-	// v1: only attempt if no v2/v3 found (or always, for diagnostic).
+	// v1 is checked whether or not there are other signatures.
 	if len(cdEntries) > 0 {
 		v1r, vErr := v1pkg.Verify(ds, cdEntries)
 		if vErr == nil {

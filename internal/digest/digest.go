@@ -24,6 +24,7 @@ import (
 	"pxy.se/go/apk-piv-sign/internal/datasource"
 )
 
+// ChunkSize is the length of every chunk but the last one of a section.
 const ChunkSize = 1024 * 1024
 
 // Compute returns content digests for all requested algorithms, computed over

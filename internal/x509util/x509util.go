@@ -5,7 +5,7 @@
 
 // Package x509util wraps x509.ParseCertificate with a lenient fallback that
 // accepts certificates whose PrintableString fields contain characters Go's
-// strict parser rejects (notably '@' and '/' which appear in many vendor
+// strict parser rejects (notably '@', which appears in many vendor
 // certificates). The original DER is preserved on Cert.Raw so digests still
 // match the bytes on disk.
 package x509util
@@ -70,9 +70,8 @@ func isLenientCandidate(err error) bool {
 }
 
 // rewritePrintableStrings walks the DER tree and rewrites any PrintableString
-// (tag 0x13) whose value contains forbidden characters (notably '@', '/' is
-// allowed but parser is buggy in some Go versions, etc.) to UTF8String tag
-// (tag 0x0c). Length bytes are preserved because the values are byte-identical
+// (tag 0x13) whose value contains characters that Go rejects, such as '@', to
+// UTF8String (tag 0x0c). Length bytes are preserved because the values are byte-identical
 // in both encodings.
 func rewritePrintableStrings(in []byte) []byte {
 	out := append([]byte(nil), in...)

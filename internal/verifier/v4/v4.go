@@ -15,7 +15,7 @@
 //
 //	uint32 LE hashAlgorithm   (1 = SHA-256)
 //	uint8     log2BlockSize   (12 → 4096-byte pages)
-//	bytes     salt            (length-prefixed; usually 32 zero bytes for APK)
+//	bytes     salt            (length-prefixed; empty from apksigner)
 //	bytes     rawRootHash     (length-prefixed; salted digest of top page)
 //
 // signingInfo (the canonical, mandatory entry):
@@ -42,7 +42,8 @@ import (
 	"pxy.se/go/apk-piv-sign/internal/x509util"
 )
 
-// SigningInfoBlock holds an additional signer in a v4.1 .idsig file.
+// SigningInfoBlock is the outcome for one v4.1 signature. Error tells why
+// Verified is false.
 type SigningInfoBlock struct {
 	BlockID       uint32
 	APKDigest     []byte
@@ -52,7 +53,10 @@ type SigningInfoBlock struct {
 	Error         string
 }
 
-// Result is the outcome of v4 verification.
+// Result is the outcome of v4 verification. Verified is only about the first
+// signature, which belongs to the v3 or v2 signature of the APK. It stays true
+// when a v4.1 signature is invalid, and callers have to check Verified of each
+// entry in ExtraBlocks too.
 type Result struct {
 	Verified           bool
 	HashAlgorithm      int
@@ -63,7 +67,7 @@ type Result struct {
 	Cert               *x509.Certificate
 	SignatureAlgorithm algo.SigID
 	Errors             []string
-	// V4.1 additional signers (key rotation / v3.1 block).
+	// ExtraBlocks has the v4.1 signatures, which belong to the v3.1 signature.
 	ExtraBlocks []SigningInfoBlock
 }
 
